@@ -56,10 +56,11 @@ private fun QuotaMeterApp() {
                     }
                 }.awaitAll()
             }
-            val manualOverrides = cards.filter { it.account.id in manuallyEditedIds }.associateBy { it.account.id }
+            val manualOverrides = cards.filter { it.account.id in manuallyEditedIds && it.account.id in demoAccountIds }.associateBy { it.account.id }
+            val customAccounts = cards.filter { it.account.id !in demoAccountIds }
             cards.clear()
             cards.addAll(updated.map { manualOverrides[it.account.id] ?: it })
-            cards.addAll(manualOverrides.values.filter { saved -> updated.none { it.account.id == saved.account.id } })
+            cards.addAll(customAccounts)
         } finally { isRefreshing = false }
     }
 
