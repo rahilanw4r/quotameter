@@ -497,7 +497,7 @@ private fun ManualUsageDialog(account: AccountEntity, initialQuota: DashboardQuo
 private fun apiKeyHelp(platform: Platform) = when (platform) {
     Platform.CLAUDE -> "Use an Anthropic Console API key. An organization Admin/Analytics key is required for daily token analytics; a standard API key verifies API access only."
     Platform.CHATGPT -> "Use an OpenAI Platform API key. An organization Admin API key is required for organization usage analytics. This does not read ChatGPT Plus/Pro quota."
-    Platform.CODEX -> "Use an OpenAI Platform API key for Codex-related API usage. This is pay-as-you-go API access, not Codex subscription authentication or included plan quota."
+    Platform.CODEX -> "Use an OpenAI Platform API key to verify API-key mode. This does not sign in to your Codex subscription or read its quota; API requests are billed separately."
     Platform.ANTIGRAVITY -> "Use a Google AI Studio Gemini API key to verify Gemini API access. This is separate from Google Antigravity sign-in and plan quota."
 }
 private fun connectionLabel(status: ConnectionStatus) = when (status) {
