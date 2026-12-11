@@ -1,5 +1,6 @@
 package com.bootscreen.quotameter.feature.dashboard
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -297,6 +298,11 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
                         Text(providerName(card.account.platform), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("${card.account.label} · ${card.account.plan ?: "Plan not set"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(connectionLabel(card.account.status), style = MaterialTheme.typography.labelSmall, color = if (card.account.status == ConnectionStatus.CONNECTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        card.account.lastSyncAtEpochMillis?.let { "Last checked ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not checked yet",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     }
                 }
                 StateChip(card.quota.dataState)
