@@ -275,11 +275,31 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: () -> Uni
                 color = when { percent == null -> MaterialTheme.colorScheme.outline; percent >= 90 -> MaterialTheme.colorScheme.error; percent >= 80 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary },
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
+            card.additionalQuotas.forEach { quota ->
+                QuotaWindowRow(quota)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onAddUsage, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add usage" else "Update") }
             }
         }
+    }
+}
+
+@Composable
+private fun QuotaWindowRow(quota: DashboardQuota) {
+    val percent = quota.usedPercent
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(quota.kind.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(percent?.let { "$it% used" } ?: "Unavailable", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+        LinearProgressIndicator(
+            progress = { (percent ?: 0).coerceIn(0, 100) / 100f },
+            modifier = Modifier.fillMaxWidth().height(5.dp),
+            color = when { percent == null -> MaterialTheme.colorScheme.outline; percent >= 90 -> MaterialTheme.colorScheme.error; percent >= 80 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.secondary },
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
     }
 }
 
