@@ -22,6 +22,7 @@ import com.bootscreen.quotameter.core.data.model.WindowKind
 import com.bootscreen.quotameter.core.designsystem.QuotaMeterTheme
 import com.bootscreen.quotameter.core.security.EncryptedCredentialStore
 import com.bootscreen.quotameter.data.ApiUsageClient
+import com.bootscreen.quotameter.data.ProviderApiException
 import com.bootscreen.quotameter.feature.dashboard.DashboardCardModel
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
@@ -129,8 +130,12 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             dao.upsertAccount(account.copy(status = ConnectionStatus.CONNECTED, lastSyncAtEpochMillis = System.currentTimeMillis()))
             Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
+            val status = if (error is ProviderApiException && error.statusCode in setOf(401, 403)) {
+                ConnectionStatus.NEEDS_REAUTH
+            } else {
+                ConnectionStatus.ERROR
+            }
             val message = error.message.orEmpty()
-            val status = if (message.contains("401") || message.contains("403")) ConnectionStatus.NEEDS_REAUTH else ConnectionStatus.ERROR
             dao.upsertAccount(account.copy(status = status))
             Toast.makeText(context, "Sync failed: ${message.take(160)}", Toast.LENGTH_LONG).show()
         }
@@ -159,18 +164,34 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                 )
                 dao.upsertAccount(account)
                 if (!apiKey.isNullOrBlank()) {
-                    withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
-                    syncAccount(account, apiKey)
+                    try {
+                        withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
+                        syncAccount(account, apiKey)
+                    } catch (error: Exception) {
+                        dao.upsertAccount(account.copy(status = ConnectionStatus.ERROR))
+                        Toast.makeText(context, "Could not securely save credential: ${error.message.orEmpty().take(120)}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         },
         onUpdateAccount = { account, label, plan, apiKey ->
             scope.launch {
-                val updated = account.copy(label = label, plan = plan, status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null)
+                val hasReplacementKey = !apiKey.isNullOrBlank()
+                val updated = account.copy(
+                    label = label,
+                    plan = plan,
+                    status = if (hasReplacementKey) ConnectionStatus.STALE else account.status,
+                    lastSyncAtEpochMillis = if (hasReplacementKey) null else account.lastSyncAtEpochMillis
+                )
                 dao.upsertAccount(updated)
-                if (!apiKey.isNullOrBlank()) {
-                    withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
-                    syncAccount(updated, apiKey)
+                if (hasReplacementKey) {
+                    try {
+                        withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey!!) }
+                        syncAccount(updated, apiKey!!)
+                    } catch (error: Exception) {
+                        dao.upsertAccount(updated.copy(status = ConnectionStatus.ERROR))
+                        Toast.makeText(context, "Could not securely save credential: ${error.message.orEmpty().take(120)}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         },
