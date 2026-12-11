@@ -36,7 +36,7 @@ class ApiUsageClient {
             return AccountConnectionResult(emptyList(), "Anthropic API key verified. Daily organization analytics requires an Admin/Analytics key.", false)
         }
         val rows = fetchClaudeUsage(accountId, key, days)
-        return AccountConnectionResult(rows, "Anthropic organization analytics synced (\${rows.size} daily records).", true)
+        return AccountConnectionResult(rows, "Anthropic organization analytics synced (${rows.size} daily records).", true)
     }
 
     private fun connectOpenAi(accountId: String, key: String, days: Int, label: String): AccountConnectionResult {
@@ -45,7 +45,7 @@ class ApiUsageClient {
             return AccountConnectionResult(emptyList(), "$label key verified. Organization usage analytics requires an OpenAI Admin API key.", false)
         }
         val rows = fetchOpenAiUsage(accountId, key, days)
-        return AccountConnectionResult(rows, "OpenAI organization analytics synced (\${rows.size} daily records).", true)
+        return AccountConnectionResult(rows, "OpenAI organization analytics synced (${rows.size} daily records).", true)
     }
 
     private fun validateAnthropic(key: String) {
@@ -83,7 +83,7 @@ class ApiUsageClient {
                     requests += row.optLong("num_model_requests")
                 }
                 add(ApiUsageEntity(
-                    id = "$accountId:openai:\${bucket.optLong("start_time")}",
+                    id = "$accountId:openai:${bucket.optLong("start_time")}",
                     accountId = accountId,
                     periodStartEpochSeconds = bucket.optLong("start_time"),
                     periodEndEpochSeconds = bucket.optLong("end_time"),
@@ -103,7 +103,7 @@ class ApiUsageClient {
         val now = Instant.now()
         val start = now.minus(days.toLong(), ChronoUnit.DAYS).toString()
         val end = now.toString()
-        val query = "starting_at=\${encode(start)}&ending_at=\${encode(end)}&time_bucket_width=1d&limit=31"
+        val query = "starting_at=${encode(start)}&ending_at=${encode(end)}&time_bucket_width=1d&limit=31"
         val json = request("https://api.anthropic.com/v1/organizations/analytics/usage?$query", mapOf(
             "x-api-key" to key,
             "anthropic-version" to "2026-10-21",
