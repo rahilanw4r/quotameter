@@ -1,7 +1,6 @@
 package com.bootscreen.quotameter.feature.dashboard
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PullToRefreshBox
@@ -32,9 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bootscreen.quotameter.core.data.model.DataState
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     cards: List<DashboardCardModel>,
@@ -50,7 +52,7 @@ fun DashboardScreen(
         }
     }
 
-    val healthy = cards.count { it.account.status.name == "CONNECTED" }
+    val connected = cards.count { it.account.status.name == "CONNECTED" }
     val needsAttention = cards.count {
         val used = it.quota.usedPercent
         used != null && used >= 80
@@ -78,7 +80,7 @@ fun DashboardScreen(
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SummaryPill(label = "${cards.size} accounts")
-                            SummaryPill(label = "$healthy connected")
+                            SummaryPill(label = "$connected connected")
                             SummaryPill(label = "$needsAttention near limit")
                         }
                     }
@@ -196,11 +198,11 @@ private fun QuotaCard(card: DashboardCardModel, nowMillis: Long) {
 }
 
 @Composable
-private fun DataStateBadge(state: com.bootscreen.quotameter.core.data.model.DataState) {
+private fun DataStateBadge(state: DataState) {
     val label = when (state) {
-        com.bootscreen.quotameter.core.data.model.DataState.LIVE -> "Live"
-        com.bootscreen.quotameter.core.data.model.DataState.ESTIMATED -> "Estimated"
-        com.bootscreen.quotameter.core.data.model.DataState.UNAVAILABLE -> "Unavailable"
+        DataState.LIVE -> "Live"
+        DataState.ESTIMATED -> "Estimated"
+        DataState.UNAVAILABLE -> "Unavailable"
     }
     Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
         Text(label, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp))
