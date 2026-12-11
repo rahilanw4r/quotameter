@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import com.bootscreen.quotameter.feature.dashboard.DashboardTokenUsage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
@@ -120,6 +122,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
     }
 
     suspend fun syncAccount(account: AccountEntity, secret: String) {
+        dao.upsertAccount(account.copy(status = ConnectionStatus.SYNCING))
         try {
             val result = apiUsageClient.connect(account.id, account.platform, secret)
             if (result.usageRows.isNotEmpty()) dao.insertApiUsage(result.usageRows)
@@ -130,6 +133,14 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             val status = if (message.contains("401") || message.contains("403")) ConnectionStatus.NEEDS_REAUTH else ConnectionStatus.ERROR
             dao.upsertAccount(account.copy(status = status))
             Toast.makeText(context, "Sync failed: ${message.take(160)}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val savedAccounts = dao.observeAccounts().first()
+        savedAccounts.forEach { account ->
+            val secret = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
+            if (!secret.isNullOrBlank()) syncAccount(account, secret)
         }
     }
 
@@ -196,7 +207,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                         dataState = DataState.ESTIMATED
                     )
                     dao.saveUsageSnapshot(snapshot, listOf(window))
-                    dao.upsertAccount(account.copy(status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null))
+                    dao.upsertAccount(account)
                 }
             }
         },
