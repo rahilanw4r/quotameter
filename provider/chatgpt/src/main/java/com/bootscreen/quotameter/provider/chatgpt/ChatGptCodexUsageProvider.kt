@@ -10,7 +10,7 @@ import com.bootscreen.quotameter.core.data.provider.UsageProvider
 /**
  * Safe provider boundary for ChatGPT and Codex.
  *
- * No public subscription-quota API is currently configured. This adapter intentionally
+ * No public subscription-quota API is configured. This adapter intentionally
  * performs no network requests and never reads browser or CLI credentials.
  */
 class ChatGptCodexUsageProvider(
@@ -23,12 +23,10 @@ class ChatGptCodexUsageProvider(
     }
 
     override suspend fun authenticate(): AuthResult =
-        AuthResult.Failed("OpenAI does not provide an approved subscription-quota authorization flow for QuotaMeter.")
+        AuthResult.Failed(
+            "No approved subscription-quota authorization flow is configured for QuotaMeter."
+        )
 
     override suspend fun fetchUsage(account: AccountEntity): ProviderResult =
-        if (account.platform == platform) {
-            ProviderResult.Unavailable(UnavailableReason.NOT_SUPPORTED)
-        } else {
-            ProviderResult.Unavailable(UnavailableReason.NOT_SUPPORTED)
-        }
+        ProviderResult.Unavailable(UnavailableReason.NOT_SUPPORTED)
 }
