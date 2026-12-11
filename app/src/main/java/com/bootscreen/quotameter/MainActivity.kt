@@ -121,10 +121,10 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
 
     suspend fun syncAccount(account: AccountEntity, secret: String) {
         try {
-            val rows = apiUsageClient.fetch(account.id, account.platform, secret)
-            dao.insertApiUsage(rows)
+            val result = apiUsageClient.connect(account.id, account.platform, secret)
+            if (result.usageRows.isNotEmpty()) dao.insertApiUsage(result.usageRows)
             dao.upsertAccount(account.copy(status = ConnectionStatus.CONNECTED, lastSyncAtEpochMillis = System.currentTimeMillis()))
-            Toast.makeText(context, "Usage synced: ${rows.size} daily records", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             val message = error.message.orEmpty()
             val status = if (message.contains("401") || message.contains("403")) ConnectionStatus.NEEDS_REAUTH else ConnectionStatus.ERROR
@@ -147,7 +147,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                     lastSyncAtEpochMillis = null
                 )
                 dao.upsertAccount(account)
-                if (!apiKey.isNullOrBlank() && platform in setOf(Platform.CLAUDE, Platform.CHATGPT)) {
+                if (!apiKey.isNullOrBlank()) {
                     withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
                     syncAccount(account, apiKey)
                 }
@@ -157,7 +157,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             scope.launch {
                 val updated = account.copy(label = label, plan = plan, status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null)
                 dao.upsertAccount(updated)
-                if (!apiKey.isNullOrBlank() && account.platform in setOf(Platform.CLAUDE, Platform.CHATGPT)) {
+                if (!apiKey.isNullOrBlank()) {
                     withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
                     syncAccount(updated, apiKey)
                 }
@@ -168,7 +168,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                 val account = accountById[accountId]
                 val secret = withContext(Dispatchers.IO) { credentialStore.get(accountId) }
                 if (account == null || secret.isNullOrBlank()) {
-                    Toast.makeText(context, "Edit this account and add its organization Admin API key first.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Edit this account and add its provider API key first.", Toast.LENGTH_LONG).show()
                 } else {
                     syncAccount(account, secret)
                 }
