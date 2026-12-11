@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.core.data.model.*
@@ -28,8 +29,9 @@ private enum class HomeTab(val label: String, val glyph: String) {
 fun DashboardScreen(
     cards: List<DashboardCardModel>,
     history: List<DashboardHistoryItem>,
-    onAddAccount: (Platform, String, String?) -> Unit,
-    onUpdateAccount: (AccountEntity, String, String?) -> Unit,
+    onAddAccount: (Platform, String, String?, String?) -> Unit,
+    onUpdateAccount: (AccountEntity, String, String?, String?) -> Unit,
+    onSyncAccount: (String) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -78,6 +80,7 @@ fun DashboardScreen(
                 onAddUsage = { card, quota -> manualTarget = card to quota },
                 onEditAccount = { editingAccount = it.account },
                 onRemoveAccount = { accountToRemove = it },
+                onSyncAccount = onSyncAccount,
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
@@ -88,8 +91,8 @@ fun DashboardScreen(
     if (showAddAccount) {
         AddAccountDialog(
             onDismiss = { showAddAccount = false },
-            onSave = { platform, label, plan ->
-                onAddAccount(platform, label, plan)
+            onSave = { platform, label, plan, apiKey ->
+                onAddAccount(platform, label, plan, apiKey)
                 showAddAccount = false
             }
         )
@@ -98,8 +101,8 @@ fun DashboardScreen(
         AddAccountDialog(
             existingAccount = account,
             onDismiss = { editingAccount = null },
-            onSave = { _, label, plan ->
-                onUpdateAccount(account, label, plan)
+            onSave = { _, label, plan, apiKey ->
+                onUpdateAccount(account, label, plan, apiKey)
                 editingAccount = null
             }
         )
@@ -199,6 +202,7 @@ private fun AccountsContent(
     onAddUsage: (DashboardCardModel, DashboardQuota?) -> Unit,
     onEditAccount: (DashboardCardModel) -> Unit,
     onRemoveAccount: (AccountEntity) -> Unit,
+    onSyncAccount: (String) -> Unit,
     modifier: Modifier
 ) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -215,6 +219,7 @@ private fun AccountsContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Sync") }
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
@@ -312,6 +317,20 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
             card.additionalQuotas.forEach { quota ->
                 QuotaWindowRow(quota, onEdit = { onAddUsage(quota) })
             }
+            card.apiUsage?.let { usage ->
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("API tokens · provider reported", fontWeight = FontWeight.SemiBold)
+                        Text("${usage.totalTokens.formatted()} total · ${usage.requests.formatted()} requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Input ${usage.inputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Output ${usage.outputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (usage.cachedInputTokens > 0) Text("Cached input ${usage.cachedInputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Organization API usage, not subscription quota", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { onAddUsage(card.quota) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add estimate" else "Edit estimate") }
@@ -389,10 +408,11 @@ private fun SettingRow(title: String, detail: String) {
 }
 
 @Composable
-private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: () -> Unit, onSave: (Platform, String, String?) -> Unit) {
+private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: () -> Unit, onSave: (Platform, String, String?, String?) -> Unit) {
     var platform by remember(existingAccount) { mutableStateOf(existingAccount?.platform ?: Platform.CHATGPT) }
     var label by remember(existingAccount) { mutableStateOf(existingAccount?.label ?: "Personal") }
     var plan by remember(existingAccount) { mutableStateOf(existingAccount?.plan.orEmpty()) }
+    var apiKey by remember(existingAccount) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existingAccount == null) "Add an account" else "Edit account") },
@@ -407,9 +427,14 @@ private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: 
                 }
                 OutlinedTextField(label, { label = it }, label = { Text("Account label") }, singleLine = true)
                 OutlinedTextField(plan, { plan = it }, label = { Text("Plan (optional)") }, singleLine = true)
+                if (platform == Platform.CLAUDE || platform == Platform.CHATGPT) {
+                    Text(if (platform == Platform.CLAUDE) "Anthropic organization Admin API key" else "OpenAI organization Admin API key", style = MaterialTheme.typography.labelMedium)
+                    OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("Admin API key (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    Text("Reads organization API token usage only. It does not connect Claude Pro/Max or ChatGPT/Codex subscription quotas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
+        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }, apiKey.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
@@ -465,6 +490,8 @@ private fun WindowKind.label() = when (this) {
     WindowKind.MODEL_WEEKLY -> "Model weekly"
     WindowKind.CREDITS -> "Credits"
 }
+private fun Long.formatted() = java.text.NumberFormat.getIntegerInstance().format(this)
+
 private fun countdown(seconds: Long): String {
     if (seconds <= 0) return "Reset due"
     val hours = TimeUnit.SECONDS.toHours(seconds)
