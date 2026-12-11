@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bootscreen.quotameter.core.data.model.DataState
+import com.bootscreen.quotameter.core.data.model.Platform
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
@@ -45,6 +50,12 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val selectedAccounts = remember { mutableStateMapOf<Platform, String>() }
+    LaunchedEffect(cards) {
+        cards.groupBy { it.account.platform }.forEach { (platform, accounts) ->
+            if (selectedAccounts[platform] == null) selectedAccounts[platform] = accounts.first().account.id
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             nowMillis = System.currentTimeMillis()
@@ -52,8 +63,11 @@ fun DashboardScreen(
         }
     }
 
-    val connected = cards.count { it.account.status.name == "CONNECTED" }
-    val needsAttention = cards.count {
+    val displayedCards = cards.groupBy { it.account.platform }.mapNotNull { (platform, accounts) ->
+        accounts.firstOrNull { it.account.id == selectedAccounts[platform] } ?: accounts.firstOrNull()
+    }
+    val connected = displayedCards.count { it.account.status.name == "CONNECTED" }
+    val needsAttention = displayedCards.count {
         val used = it.quota.usedPercent
         used != null && used >= 80
     }
@@ -79,7 +93,7 @@ fun DashboardScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SummaryPill(label = "${cards.size} accounts")
+                            SummaryPill(label = "${displayedCards.size} platforms")
                             SummaryPill(label = "$connected connected")
                             SummaryPill(label = "$needsAttention near limit")
                         }
@@ -95,8 +109,14 @@ fun DashboardScreen(
                         TextButton(onClick = onRefresh) { Text("Refresh") }
                     }
                 }
-                items(cards, key = { it.account.id }) { card ->
-                    QuotaCard(card = card, nowMillis = nowMillis)
+                items(displayedCards, key = { it.account.platform.name }) { card ->
+                    val platformAccounts = cards.filter { it.account.platform == card.account.platform }
+                    QuotaCard(
+                        card = card,
+                        availableAccounts = platformAccounts,
+                        nowMillis = nowMillis,
+                        onAccountSelected = { selectedAccounts[card.account.platform] = it }
+                    )
                 }
                 item {
                     Text(
@@ -119,7 +139,13 @@ private fun SummaryPill(label: String) {
 }
 
 @Composable
-private fun QuotaCard(card: DashboardCardModel, nowMillis: Long) {
+private fun QuotaCard(
+    card: DashboardCardModel,
+    availableAccounts: List<DashboardCardModel>,
+    nowMillis: Long,
+    onAccountSelected: (String) -> Unit
+) {
+    var accountMenuExpanded by remember { mutableStateOf(false) }
     val used = card.quota.usedPercent
     val remaining = used?.let { (100 - it).coerceIn(0, 100) }
     val resetSeconds = card.quota.resetAtEpochSeconds?.minus(nowMillis / 1000)
@@ -142,12 +168,35 @@ private fun QuotaCard(card: DashboardCardModel, nowMillis: Long) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(platformName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${card.account.label} · ${card.account.plan ?: "Plan unavailable"}",
+                        card.account.plan ?: "Plan unavailable",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                DataStateBadge(card.quota.dataState)
+                Column(horizontalAlignment = Alignment.End) {
+                    DataStateBadge(card.quota.dataState)
+                    if (availableAccounts.size > 1) {
+                        TextButton(onClick = { accountMenuExpanded = true }) {
+                            Text(card.account.label)
+                        }
+                        DropdownMenu(
+                            expanded = accountMenuExpanded,
+                            onDismissRequest = { accountMenuExpanded = false }
+                        ) {
+                            availableAccounts.forEach { account ->
+                                DropdownMenuItem(
+                                    text = { Text(account.account.label) },
+                                    onClick = {
+                                        onAccountSelected(account.account.id)
+                                        accountMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        Text(card.account.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
