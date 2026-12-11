@@ -138,9 +138,10 @@ private fun OverviewContent(
     onAddUsage: (DashboardCardModel) -> Unit,
     modifier: Modifier
 ) {
-    val used = cards.mapNotNull { it.quota.usedPercent }
+    val allQuotas = cards.flatMap { listOf(it.quota) + it.additionalQuotas }
+    val used = allQuotas.mapNotNull { it.usedPercent }
     val nearLimit = used.count { it >= 80 }
-    val liveCount = cards.count { it.quota.dataState == DataState.LIVE }
+    val liveCount = allQuotas.count { it.dataState == DataState.LIVE }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 100.dp),
@@ -379,7 +380,6 @@ private fun SettingRow(title: String, detail: String) {
                 Text(title, fontWeight = FontWeight.SemiBold)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
