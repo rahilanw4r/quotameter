@@ -110,6 +110,11 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
                 )
             }
         },
+        onUpdateAccount = { account, label, plan ->
+            scope.launch {
+                dao.upsertAccount(account.copy(label = label, plan = plan, status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null))
+            }
+        },
         onSaveManualUsage = { accountId, usedPercent, resetAt, kind ->
             val account = accountById[accountId]
             if (account != null) {
