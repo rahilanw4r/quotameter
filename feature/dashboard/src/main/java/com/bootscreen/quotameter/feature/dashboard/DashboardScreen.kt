@@ -173,7 +173,7 @@ private fun OverviewContent(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Usage overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("MANUAL TRACKING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("MANUAL + API USAGE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (cards.isEmpty()) {
@@ -187,7 +187,7 @@ private fun OverviewContent(
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Data transparency", fontWeight = FontWeight.SemiBold)
-                        Text("Manual entries are estimates. Live status will appear only after an approved provider connection is configured.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Manual quota entries are estimates. Connected Anthropic and OpenAI organization keys can report API token usage; those totals are separate from consumer subscription limits.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -269,7 +269,7 @@ private fun SettingsContent(modifier: Modifier) {
         item { SettingRow("Appearance", "Follows your device theme") }
         item { SettingRow("Notifications", "Usage alerts will be configurable here") }
         item { SettingRow("Data & privacy", "Usage data stays on this device") }
-        item { SettingRow("Provider connections", "Connectors are not configured yet") }
+        item { SettingRow("Provider connections", "Anthropic and OpenAI organization API usage supported; subscription quota access is limited") }
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
