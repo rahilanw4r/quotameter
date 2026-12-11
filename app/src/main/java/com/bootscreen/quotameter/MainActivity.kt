@@ -1,6 +1,7 @@
 package com.bootscreen.quotameter
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.core.data.local.QuotaMeterDao
 import com.bootscreen.quotameter.core.data.local.UsageSnapshotEntity
@@ -17,39 +19,62 @@ import com.bootscreen.quotameter.core.data.model.DataState
 import com.bootscreen.quotameter.core.data.model.Platform
 import com.bootscreen.quotameter.core.data.model.WindowKind
 import com.bootscreen.quotameter.core.designsystem.QuotaMeterTheme
+import com.bootscreen.quotameter.core.security.EncryptedCredentialStore
+import com.bootscreen.quotameter.data.ApiUsageClient
 import com.bootscreen.quotameter.feature.dashboard.DashboardCardModel
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
 import com.bootscreen.quotameter.feature.dashboard.DashboardScreen
+import com.bootscreen.quotameter.feature.dashboard.DashboardTokenUsage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var quotaMeterDao: QuotaMeterDao
+    @Inject lateinit var credentialStore: EncryptedCredentialStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             QuotaMeterTheme {
-                QuotaMeterApp(dao = quotaMeterDao)
+                QuotaMeterApp(dao = quotaMeterDao, credentialStore = credentialStore)
             }
         }
     }
 }
 
 @Composable
-private fun QuotaMeterApp(dao: QuotaMeterDao) {
+private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredentialStore) {
+    val context = LocalContext.current
     val accounts by dao.observeAccounts().collectAsState(initial = emptyList())
     val windows by dao.observeAllWindows().collectAsState(initial = emptyList())
     val snapshots by dao.observeAllSnapshots().collectAsState(initial = emptyList())
+    val apiRows by dao.observeAllApiUsage().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val apiUsageClient = remember { ApiUsageClient() }
 
     val accountById = remember(accounts) { accounts.associateBy { it.id } }
     val snapshotById = remember(snapshots) { snapshots.associateBy { it.id } }
-    val cards = remember(accounts, windows, snapshots) {
+    val apiUsageByAccount = remember(apiRows) {
+        val cutoff = System.currentTimeMillis() / 1000 - 31L * 24L * 60L * 60L
+        apiRows.filter { it.periodStartEpochSeconds >= cutoff }.groupBy { it.accountId }
+            .mapValues { (_, rows) ->
+                DashboardTokenUsage(
+                    inputTokens = rows.sumOf { it.inputTokens },
+                    outputTokens = rows.sumOf { it.outputTokens },
+                    cachedInputTokens = rows.sumOf { it.cachedInputTokens },
+                    requests = rows.sumOf { it.requests },
+                    periodStartEpochSeconds = rows.minOf { it.periodStartEpochSeconds },
+                    periodEndEpochSeconds = rows.maxOf { it.periodEndEpochSeconds }
+                )
+            }
+    }
+    val cards = remember(accounts, windows, snapshots, apiUsageByAccount) {
         accounts.map { account ->
             val latestByKind = windows
                 .filter { it.accountId == account.id }
@@ -75,7 +100,8 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
                     resetAtEpochSeconds = null,
                     dataState = DataState.UNAVAILABLE
                 ),
-                additionalQuotas = latestByKind.drop(1).map(toQuota)
+                additionalQuotas = latestByKind.drop(1).map(toQuota),
+                apiUsage = apiUsageByAccount[account.id]
             )
         }
     }
@@ -93,26 +119,59 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
         }.sortedByDescending { it.takenAtEpochMillis }
     }
 
+    suspend fun syncAccount(account: AccountEntity, secret: String) {
+        try {
+            val rows = apiUsageClient.fetch(account.id, account.platform, secret)
+            dao.insertApiUsage(rows)
+            dao.upsertAccount(account.copy(status = ConnectionStatus.CONNECTED, lastSyncAtEpochMillis = System.currentTimeMillis()))
+            Toast.makeText(context, "Usage synced: ${rows.size} daily records", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            val message = error.message.orEmpty()
+            val status = if (message.contains("401") || message.contains("403")) ConnectionStatus.NEEDS_REAUTH else ConnectionStatus.ERROR
+            dao.upsertAccount(account.copy(status = status))
+            Toast.makeText(context, "Sync failed: ${message.take(160)}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     DashboardScreen(
         cards = cards,
         history = history,
-        onAddAccount = { platform, label, plan ->
+        onAddAccount = { platform, label, plan, apiKey ->
             scope.launch {
-                dao.upsertAccount(
-                    AccountEntity(
-                        id = UUID.randomUUID().toString(),
-                        platform = platform,
-                        label = label,
-                        plan = plan,
-                        status = ConnectionStatus.STALE,
-                        lastSyncAtEpochMillis = null
-                    )
+                val account = AccountEntity(
+                    id = UUID.randomUUID().toString(),
+                    platform = platform,
+                    label = label,
+                    plan = plan,
+                    status = ConnectionStatus.STALE,
+                    lastSyncAtEpochMillis = null
                 )
+                dao.upsertAccount(account)
+                if (!apiKey.isNullOrBlank() && platform in setOf(Platform.CLAUDE, Platform.CHATGPT)) {
+                    withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
+                    syncAccount(account, apiKey)
+                }
             }
         },
-        onUpdateAccount = { account, label, plan ->
+        onUpdateAccount = { account, label, plan, apiKey ->
             scope.launch {
-                dao.upsertAccount(account.copy(label = label, plan = plan, status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null))
+                val updated = account.copy(label = label, plan = plan, status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null)
+                dao.upsertAccount(updated)
+                if (!apiKey.isNullOrBlank() && account.platform in setOf(Platform.CLAUDE, Platform.CHATGPT)) {
+                    withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
+                    syncAccount(updated, apiKey)
+                }
+            }
+        },
+        onSyncAccount = { accountId ->
+            scope.launch {
+                val account = accountById[accountId]
+                val secret = withContext(Dispatchers.IO) { credentialStore.get(accountId) }
+                if (account == null || secret.isNullOrBlank()) {
+                    Toast.makeText(context, "Edit this account and add its organization Admin API key first.", Toast.LENGTH_LONG).show()
+                } else {
+                    syncAccount(account, secret)
+                }
             }
         },
         onSaveManualUsage = { accountId, usedPercent, resetAt, kind ->
@@ -142,7 +201,11 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
             }
         },
         onRemoveAccount = { accountId ->
-            scope.launch { dao.deleteAccount(accountId) }
+            scope.launch {
+                dao.deleteAccount(accountId)
+                dao.deleteApiUsageForAccount(accountId)
+                withContext(Dispatchers.IO) { credentialStore.remove(accountId) }
+            }
         }
     )
 }
