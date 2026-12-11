@@ -23,6 +23,9 @@ The current UI build includes:
 - Provider API-key verification for Claude, OpenAI, Codex API-key access and Gemini API access.
 - Optional Anthropic/OpenAI organization Admin API authentication and provider-reported daily token usage.
 - Saved credentials are re-verified automatically when the app opens; users can also run Verify / Sync manually.
+- WorkManager schedules network-constrained background synchronization every six hours.
+- Connection cards show relative last-checked time; failed or revoked credentials are marked for reconnection.
+- Analytics requests follow provider pagination cursors rather than assuming the first response contains all rows.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
 
 The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots, provider-reported API token records and usage history are stored locally in Room. Manual entries remain labelled as estimates.
