@@ -16,19 +16,24 @@ import java.util.concurrent.TimeUnit
  * Deterministic preview/demo data only. It never contacts a provider and must not be
  * presented as a live account reading.
  */
-class FakeUsageProvider : UsageProvider {
-    override val platform: Platform = Platform.CLAUDE
-
+class FakeUsageProvider(override val platform: Platform) : UsageProvider {
     override suspend fun authenticate(): AuthResult =
         AuthResult.Failed("Demo provider does not authenticate")
 
     override suspend fun fetchUsage(account: AccountEntity): ProviderResult {
+        require(account.platform == platform) { "Fake provider platform does not match account" }
         val now = System.currentTimeMillis()
-        val used = when (account.platform) {
+        val used = when (platform) {
             Platform.CLAUDE -> 72
             Platform.CHATGPT -> 38
             Platform.CODEX -> 84
             Platform.ANTIGRAVITY -> 56
+        }
+        val resetHours = when (platform) {
+            Platform.CLAUDE -> 2L
+            Platform.CHATGPT -> 5L
+            Platform.CODEX -> 18L
+            Platform.ANTIGRAVITY -> 3L
         }
         val window = UsageWindowEntity(
             id = "${account.id}-demo-session",
@@ -37,7 +42,7 @@ class FakeUsageProvider : UsageProvider {
             kind = WindowKind.SESSION_5H,
             modelGroup = null,
             usedPercent = used,
-            resetAtEpochSeconds = (now / 1000) + TimeUnit.HOURS.toSeconds(3),
+            resetAtEpochSeconds = (now / 1000) + TimeUnit.HOURS.toSeconds(resetHours),
             dataState = DataState.ESTIMATED
         )
         return ProviderResult.Live(
