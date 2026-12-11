@@ -30,7 +30,6 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:security"))
     implementation(project(":feature:dashboard"))
-    implementation(project(":provider:fake"))
     implementation(project(":provider:claude"))
     implementation(project(":provider:chatgpt"))
     implementation(platform(libs.androidx.compose.bom))
