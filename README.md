@@ -20,6 +20,7 @@ The current UI build includes:
 - Manual usage entry with percentage, reset duration, and quota-window selection.
 - Locally persisted usage history screen showing each saved reading and timestamp.
 - Settings screen with explicit availability and privacy disclosures for appearance, notifications, and provider connections.
+- Optional Anthropic/OpenAI organization Admin API key authentication and provider-reported daily token usage.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
 
 The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots, provider-reported API token records and usage history are stored locally in Room. Manual entries remain labelled as estimates.
@@ -36,7 +37,8 @@ ChatGPT Plus/Pro, Codex subscription limits and Antigravity plan quotas remain u
 
 | Provider | Current state | Next requirement |
 |---|---|---|
-| Claude.ai Pro/Max | No supported consumer subscription quota API | Official consumer quota authorization/data source |\n| Claude API | Anthropic organization Admin/Analytics key; daily token analytics | Eligible Claude Console/Enterprise organization credential |
+| Claude.ai Pro/Max | No supported consumer subscription quota API | Official consumer quota authorization/data source |
+| Claude API | Anthropic organization Admin/Analytics key; daily token analytics | Eligible Claude Console/Enterprise organization credential |
 | ChatGPT subscription | Manual estimate only; no supported subscription quota endpoint | Official consumer quota authorization/data source |\n| OpenAI API | OpenAI organization Admin API key; daily token usage | Organization Admin API key with usage access |
 | Codex subscription | Manual estimate only; no supported subscription quota endpoint | Official consumer quota authorization/data source |
 | Antigravity plan | Manual estimate only | Documented external quota API / approved integration path |
@@ -68,10 +70,10 @@ A Gradle wrapper is not yet committed. CI will use a pinned Gradle distribution.
 
 ## Roadmap
 
-1. Complete and validate the app UI and local Room persistence.
-2. Add account editing, export, onboarding and per-provider disclosures.
-3. Add authorized provider integrations only after approvals are obtained.
-4. Add background sync, notifications, history charts, widgets and release hardening.
+1. Validate authenticated API usage on real eligible Anthropic and OpenAI organization credentials.
+2. Add provider cost analytics, export, onboarding and connection management.
+3. Investigate official subscription quota sources for ChatGPT, Codex and Antigravity; do not use private endpoints.
+4. Add scheduled sync, notifications, history charts, widgets and release hardening.
 
 ## Privacy
 
