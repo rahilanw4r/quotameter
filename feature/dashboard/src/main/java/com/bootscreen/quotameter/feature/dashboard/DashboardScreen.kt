@@ -147,7 +147,7 @@ private fun OverviewContent(
     val allQuotas = cards.flatMap { listOf(it.quota) + it.additionalQuotas }
     val used = allQuotas.mapNotNull { it.usedPercent }
     val nearLimit = used.count { it >= 80 }
-    val liveCount = allQuotas.count { it.dataState == DataState.LIVE }
+    val connectedCount = cards.count { it.account.status == ConnectionStatus.CONNECTED }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 100.dp),
@@ -169,7 +169,7 @@ private fun OverviewContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard("ACCOUNTS", cards.size.toString(), Modifier.weight(1f))
                     MetricCard("NEAR LIMIT", nearLimit.toString(), Modifier.weight(1f))
-                    MetricCard("LIVE", liveCount.toString(), Modifier.weight(1f))
+                    MetricCard("CONNECTED", connectedCount.toString(), Modifier.weight(1f))
                 }
             }
             item {
