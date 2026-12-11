@@ -1,45 +1,27 @@
 package com.bootscreen.quotameter.feature.dashboard
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PullToRefreshBox
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.bootscreen.quotameter.core.data.model.DataState
-import com.bootscreen.quotameter.core.data.model.Platform
-import kotlinx.coroutines.delay
+import com.bootscreen.quotameter.core.data.local.AccountEntity
+import com.bootscreen.quotameter.core.data.model.*
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
+
+private enum class HomeTab(val label: String, val glyph: String) {
+    OVERVIEW("Overview", "⌂"), ACCOUNTS("Accounts", "▤"), HISTORY("History", "◷"), SETTINGS("Settings", "⚙")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,222 +29,385 @@ fun DashboardScreen(
     cards: List<DashboardCardModel>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
+    onAddAccount: (Platform, String, String?) -> Unit,
+    onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val selectedAccounts = remember { mutableStateMapOf<Platform, String>() }
-    LaunchedEffect(cards) {
-        cards.groupBy { it.account.platform }.forEach { (platform, accounts) ->
-            if (selectedAccounts[platform] == null) selectedAccounts[platform] = accounts.first().account.id
-        }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
+    var tab by remember { mutableStateOf(HomeTab.OVERVIEW) }
+    var showAddAccount by remember { mutableStateOf(false) }
+    var manualTarget by remember { mutableStateOf<DashboardCardModel?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
 
-    val displayedCards = cards.groupBy { it.account.platform }.mapNotNull { (platform, accounts) ->
-        accounts.firstOrNull { it.account.id == selectedAccounts[platform] } ?: accounts.firstOrNull()
-    }
-    val connected = displayedCards.count { it.account.status.name == "CONNECTED" }
-    val needsAttention = displayedCards.count {
-        val used = it.quota.usedPercent
-        used != null && used >= 80
-    }
-
-    Scaffold(modifier = modifier.fillMaxSize()) { insets ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize().padding(insets)
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("QuotaMeter", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "AI usage, in one place.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SummaryPill(label = "${displayedCards.size} platforms")
-                            SummaryPill(label = "$connected connected")
-                            SummaryPill(label = "$needsAttention near limit")
-                        }
-                    }
-                }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Your accounts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = onRefresh) { Text("Refresh") }
-                    }
-                }
-                items(displayedCards, key = { it.account.platform.name }) { card ->
-                    val platformAccounts = cards.filter { it.account.platform == card.account.platform }
-                    QuotaCard(
-                        card = card,
-                        availableAccounts = platformAccounts,
-                        nowMillis = nowMillis,
-                        onAccountSelected = { selectedAccounts[card.account.platform] = it }
-                    )
-                }
-                item {
-                    Text(
-                        "Demo values are estimates, not readings from provider accounts.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                HomeTab.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        icon = { Text(item.glyph, style = MaterialTheme.typography.titleMedium) },
+                        label = { Text(item.label) }
                     )
                 }
             }
+        },
+        floatingActionButton = {
+            if (tab == HomeTab.OVERVIEW || tab == HomeTab.ACCOUNTS) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAddAccount = true },
+                    icon = { Text("+", style = MaterialTheme.typography.titleLarge) },
+                    text = { Text("Add account") }
+                )
+            }
+        }
+    ) { padding ->
+        when (tab) {
+            HomeTab.OVERVIEW -> OverviewContent(
+                cards, now, isRefreshing, onRefresh,
+                onAddUsage = { manualTarget = it },
+                modifier = Modifier.padding(padding)
+            )
+            HomeTab.ACCOUNTS -> AccountsContent(
+                cards, now,
+                onAddAccount = { showAddAccount = true },
+                onAddUsage = { manualTarget = it },
+                modifier = Modifier.padding(padding)
+            )
+            HomeTab.HISTORY -> HistoryContent(cards, modifier = Modifier.padding(padding))
+            HomeTab.SETTINGS -> SettingsContent(modifier = Modifier.padding(padding))
         }
     }
-}
 
-@Composable
-private fun SummaryPill(label: String) {
-    Badge(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp))
+    if (showAddAccount) {
+        AddAccountDialog(
+            onDismiss = { showAddAccount = false },
+            onSave = { platform, label, plan ->
+                onAddAccount(platform, label, plan)
+                showAddAccount = false
+            }
+        )
+    }
+    manualTarget?.let { target ->
+        ManualUsageDialog(
+            account = target.account,
+            onDismiss = { manualTarget = null },
+            onSave = { percent, resetHours, kind ->
+                onSaveManualUsage(target.account.id, percent, System.currentTimeMillis() / 1000 + resetHours * 3600, kind)
+                manualTarget = null
+            }
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuotaCard(
-    card: DashboardCardModel,
-    availableAccounts: List<DashboardCardModel>,
-    nowMillis: Long,
-    onAccountSelected: (String) -> Unit
+private fun OverviewContent(
+    cards: List<DashboardCardModel>,
+    now: Long,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onAddUsage: (DashboardCardModel) -> Unit,
+    modifier: Modifier
 ) {
-    var accountMenuExpanded by remember { mutableStateOf(false) }
-    val used = card.quota.usedPercent
-    val remaining = used?.let { (100 - it).coerceIn(0, 100) }
-    val resetSeconds = card.quota.resetAtEpochSeconds?.minus(nowMillis / 1000)
-    val resetLabel = resetSeconds?.let(::formatCountdown) ?: "Reset time unavailable"
-    val platformName = card.account.platform.name.lowercase().replaceFirstChar { it.uppercase() }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val used = cards.mapNotNull { it.quota.usedPercent }
+    val nearLimit = used.count { it >= 80 }
+    val liveCount = cards.count { it.quota.dataState == DataState.LIVE }
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        LazyColumn(
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(platformName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        card.account.plan ?: "Plan unavailable",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    DataStateBadge(card.quota.dataState)
-                    if (availableAccounts.size > 1) {
-                        TextButton(onClick = { accountMenuExpanded = true }) {
-                            Text(card.account.label)
-                        }
-                        DropdownMenu(
-                            expanded = accountMenuExpanded,
-                            onDismissRequest = { accountMenuExpanded = false }
-                        ) {
-                            availableAccounts.forEach { account ->
-                                DropdownMenuItem(
-                                    text = { Text(account.account.label) },
-                                    onClick = {
-                                        onAccountSelected(account.account.id)
-                                        accountMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        Text(card.account.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("QUOTAMETER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Your AI usage.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Text("Every limit. One clear view.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(48.dp)) {
+                        Box(contentAlignment = Alignment.Center) { Text("Q", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        remaining?.let { "$it%" } ?: "—",
-                        style = MaterialTheme.typography.headlineLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
-                        fontWeight = FontWeight.Medium
-                    )
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("ACCOUNTS", cards.size.toString(), Modifier.weight(1f))
+                    MetricCard("NEAR LIMIT", nearLimit.toString(), Modifier.weight(1f))
+                    MetricCard("LIVE", liveCount.toString(), Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Usage overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onRefresh) { Text("Refresh") }
+                }
+            }
+            if (cards.isEmpty()) {
+                item { EmptyState("No accounts yet", "Add an AI account to start tracking your usage.") }
+            } else {
+                items(cards, key = { it.account.id }) { card ->
+                    UsageCard(card, now, onAddUsage = { onAddUsage(card) })
+                }
+            }
+            item {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Data transparency", fontWeight = FontWeight.SemiBold)
+                        Text("Manual entries are estimates. Live status will appear only after an approved provider connection is configured.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsContent(
+    cards: List<DashboardCardModel>,
+    now: Long,
+    onAddAccount: () -> Unit,
+    onAddUsage: (DashboardCardModel) -> Unit,
+    modifier: Modifier
+) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("ACCOUNTS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("Your providers", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Manage the accounts you want QuotaMeter to track.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            OutlinedButton(onClick = onAddAccount, modifier = Modifier.fillMaxWidth()) { Text("+  Add another account") }
+        }
+        if (cards.isEmpty()) item { EmptyState("Nothing here yet", "Add your first provider account.") }
+        items(cards, key = { "account-${it.account.id}" }) { UsageCard(it, now, onAddUsage = { onAddUsage(it) }) }
+    }
+}
+
+@Composable
+private fun HistoryContent(cards: List<DashboardCardModel>, modifier: Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("ACTIVITY", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("Usage history", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Your latest recorded quota values.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (cards.none { it.quota.usedPercent != null }) {
+            item { EmptyState("No usage recorded", "Add a manual usage reading to start building your history.") }
+        } else {
+            items(cards.filter { it.quota.usedPercent != null }, key = { "history-${it.account.id}" }) { card ->
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(providerName(card.account.platform), fontWeight = FontWeight.SemiBold)
+                            Text("${card.account.label} · ${card.quota.kind.label()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${card.quota.usedPercent}% used", fontWeight = FontWeight.Bold)
+                            Text("Latest entry · ${stateLabel(card.quota.dataState)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsContent(modifier: Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("PREFERENCES", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Control how QuotaMeter behaves.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item { SettingRow("Appearance", "Follows your device theme") }
+        item { SettingRow("Notifications", "Usage alerts will be configurable here") }
+        item { SettingRow("Data & privacy", "Usage data stays on this device") }
+        item { SettingRow("Provider connections", "Connectors are not configured yet") }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("QuotaMeter", fontWeight = FontWeight.SemiBold)
+                    Text("Version 0.1.0 · Foundation build", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: () -> Unit) {
+    val percent = card.quota.usedPercent
+    val remaining = percent?.let { 100 - it }
+    val reset = card.quota.resetAtEpochSeconds?.minus(now / 1000)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    ProviderMark(card.account.platform)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(providerName(card.account.platform), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${card.account.label} · ${card.account.plan ?: "Plan not set"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                StateChip(card.quota.dataState)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Column {
+                    Text(remaining?.let { "$it%" } ?: "—", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("remaining", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(resetLabel, style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")))
-                    Text("next reset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(reset?.let { countdown(it) } ?: "Not set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("until reset", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             LinearProgressIndicator(
-                progress = { (used ?: 0).coerceIn(0, 100) / 100f },
-                modifier = Modifier.fillMaxWidth(),
-                color = when {
-                    used == null -> MaterialTheme.colorScheme.outline
-                    used >= 90 -> MaterialTheme.colorScheme.error
-                    used >= 80 -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.primary
-                },
+                progress = { (percent ?: 0).coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = when { percent == null -> MaterialTheme.colorScheme.outline; percent >= 90 -> MaterialTheme.colorScheme.error; percent >= 80 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary },
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    used?.let { "$it% used" } ?: "Usage unavailable",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "Last synced: not yet",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onAddUsage, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add usage" else "Update") }
             }
         }
     }
 }
 
 @Composable
-private fun DataStateBadge(state: DataState) {
-    val label = when (state) {
-        DataState.LIVE -> "Live"
-        DataState.ESTIMATED -> "Estimated"
-        DataState.UNAVAILABLE -> "Unavailable"
-    }
-    Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-        Text(label, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp))
+private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
-private fun formatCountdown(totalSeconds: Long): String {
-    if (totalSeconds <= 0) return "Reset due"
-    val hours = TimeUnit.SECONDS.toHours(totalSeconds)
-    val minutes = TimeUnit.SECONDS.toMinutes(totalSeconds) % 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
-    else "%02d:%02d".format(minutes, seconds)
+@Composable
+private fun ProviderMark(platform: Platform) {
+    val tint = when (platform) { Platform.CLAUDE -> MaterialTheme.colorScheme.tertiaryContainer; Platform.CHATGPT -> MaterialTheme.colorScheme.primaryContainer; Platform.CODEX -> MaterialTheme.colorScheme.secondaryContainer; Platform.ANTIGRAVITY -> MaterialTheme.colorScheme.surfaceVariant }
+    Surface(shape = RoundedCornerShape(13.dp), color = tint, modifier = Modifier.size(42.dp)) {
+        Box(contentAlignment = Alignment.Center) { Text(providerName(platform).take(1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
+    }
+}
+
+@Composable
+private fun StateChip(state: DataState) {
+    val label = stateLabel(state)
+    val color = when (state) { DataState.LIVE -> MaterialTheme.colorScheme.primaryContainer; DataState.ESTIMATED -> MaterialTheme.colorScheme.tertiaryContainer; DataState.UNAVAILABLE -> MaterialTheme.colorScheme.surfaceVariant }
+    Surface(shape = CircleShape, color = color) { Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun EmptyState(title: String, message: String) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("＋", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, detail: String) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AddAccountDialog(onDismiss: () -> Unit, onSave: (Platform, String, String?) -> Unit) {
+    var platform by remember { mutableStateOf(Platform.CHATGPT) }
+    var label by remember { mutableStateOf("Personal") }
+    var plan by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add an account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Provider", style = MaterialTheme.typography.labelMedium)
+                Platform.entries.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = platform == item, onClick = { platform = item })
+                        Text(providerName(item))
+                    }
+                }
+                OutlinedTextField(label, { label = it }, label = { Text("Account label") }, singleLine = true)
+                OutlinedTextField(plan, { plan = it }, label = { Text("Plan (optional)") }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }) }) { Text("Add account") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ManualUsageDialog(account: AccountEntity, onDismiss: () -> Unit, onSave: (Int, Long, WindowKind) -> Unit) {
+    var percentText by remember { mutableStateOf("") }
+    var resetText by remember { mutableStateOf("5") }
+    var kind by remember { mutableStateOf(WindowKind.SESSION_5H) }
+    val percent = percentText.toIntOrNull()
+    val hours = resetText.toLongOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enter usage") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${providerName(account.platform)} · ${account.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("This is a manual estimate, not a provider reading.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                OutlinedTextField(percentText, { percentText = it.filter(Char::isDigit).take(3) }, label = { Text("Usage used (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(resetText, { resetText = it.filter(Char::isDigit).take(3) }, label = { Text("Hours until reset") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Text("Quota window", style = MaterialTheme.typography.labelMedium)
+                WindowKind.entries.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = kind == item, onClick = { kind = item })
+                        Text(item.label())
+                    }
+                }
+                if (percentText.isNotBlank() && (percent == null || percent !in 0..100)) Text("Enter a value from 0 to 100.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                if (resetText.isNotBlank() && (hours == null || hours !in 1..720)) Text("Reset must be between 1 and 720 hours.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = percent != null && percent in 0..100 && hours != null && hours in 1..720, onClick = { onSave(percent!!, hours!!, kind) }) { Text("Save estimate") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun providerName(platform: Platform) = when (platform) {
+    Platform.CLAUDE -> "Claude"
+    Platform.CHATGPT -> "ChatGPT"
+    Platform.CODEX -> "Codex"
+    Platform.ANTIGRAVITY -> "Antigravity"
+}
+private fun stateLabel(state: DataState) = when (state) { DataState.LIVE -> "Live"; DataState.ESTIMATED -> "Estimate"; DataState.UNAVAILABLE -> "Unavailable" }
+private fun WindowKind.label() = when (this) {
+    WindowKind.SESSION_5H -> "5-hour session"
+    WindowKind.DAILY -> "Daily"
+    WindowKind.WEEKLY -> "Weekly"
+    WindowKind.MODEL_WEEKLY -> "Model weekly"
+    WindowKind.CREDITS -> "Credits"
+}
+private fun countdown(seconds: Long): String {
+    if (seconds <= 0) return "Reset due"
+    val hours = TimeUnit.SECONDS.toHours(seconds)
+    val minutes = TimeUnit.SECONDS.toMinutes(seconds) % 60
+    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 }
