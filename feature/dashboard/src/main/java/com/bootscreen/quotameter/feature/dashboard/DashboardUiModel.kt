@@ -11,10 +11,22 @@ data class DashboardQuota(
     val dataState: DataState
 )
 
+data class DashboardTokenUsage(
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val cachedInputTokens: Long,
+    val requests: Long,
+    val periodStartEpochSeconds: Long,
+    val periodEndEpochSeconds: Long
+) {
+    val totalTokens: Long get() = inputTokens + outputTokens
+}
+
 data class DashboardCardModel(
     val account: AccountEntity,
     val quota: DashboardQuota,
-    val additionalQuotas: List<DashboardQuota> = emptyList()
+    val additionalQuotas: List<DashboardQuota> = emptyList(),
+    val apiUsage: DashboardTokenUsage? = null
 )
 
 data class DashboardHistoryItem(
