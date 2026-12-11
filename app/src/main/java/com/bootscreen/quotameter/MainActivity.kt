@@ -82,8 +82,6 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
     DashboardScreen(
         cards = cards,
         history = history,
-        isRefreshing = false,
-        onRefresh = { /* Provider sync is intentionally disabled until approved integrations exist. */ },
         onAddAccount = { platform, label, plan ->
             scope.launch {
                 dao.upsertAccount(
