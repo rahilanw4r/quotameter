@@ -27,10 +27,12 @@ private enum class HomeTab(val label: String, val glyph: String) {
 @Composable
 fun DashboardScreen(
     cards: List<DashboardCardModel>,
+    history: List<DashboardHistoryItem>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onAddAccount: (Platform, String, String?) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
+    onRemoveAccount: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var tab by remember { mutableStateOf(HomeTab.OVERVIEW) }
@@ -73,9 +75,10 @@ fun DashboardScreen(
                 cards, now,
                 onAddAccount = { showAddAccount = true },
                 onAddUsage = { manualTarget = it },
+                onRemoveAccount = onRemoveAccount,
                 modifier = Modifier.padding(padding)
             )
-            HomeTab.HISTORY -> HistoryContent(cards, modifier = Modifier.padding(padding))
+            HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
             HomeTab.SETTINGS -> SettingsContent(modifier = Modifier.padding(padding))
         }
     }
@@ -173,6 +176,7 @@ private fun AccountsContent(
     now: Long,
     onAddAccount: () -> Unit,
     onAddUsage: (DashboardCardModel) -> Unit,
+    onRemoveAccount: (String) -> Unit,
     modifier: Modifier
 ) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -185,31 +189,37 @@ private fun AccountsContent(
             OutlinedButton(onClick = onAddAccount, modifier = Modifier.fillMaxWidth()) { Text("+  Add another account") }
         }
         if (cards.isEmpty()) item { EmptyState("Nothing here yet", "Add your first provider account.") }
-        items(cards, key = { "account-${it.account.id}" }) { UsageCard(it, now, onAddUsage = { onAddUsage(it) }) }
+        items(cards, key = { "account-${it.account.id}" }) { card ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                UsageCard(card, now, onAddUsage = { onAddUsage(card) })
+                TextButton(onClick = { onRemoveAccount(card.account.id) }, modifier = Modifier.align(Alignment.End)) { Text("Remove account", color = MaterialTheme.colorScheme.error) }
+            }
+        }
     }
 }
 
 @Composable
-private fun HistoryContent(cards: List<DashboardCardModel>, modifier: Modifier) {
+private fun HistoryContent(history: List<DashboardHistoryItem>, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("ACTIVITY", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text("Usage history", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text("Your latest recorded quota values.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (cards.none { it.quota.usedPercent != null }) {
+        if (history.isEmpty()) {
             item { EmptyState("No usage recorded", "Add a manual usage reading to start building your history.") }
         } else {
-            items(cards.filter { it.quota.usedPercent != null }, key = { "history-${it.account.id}" }) { card ->
+            items(history, key = { "history-${it.takenAtEpochMillis}-${it.account.id}-${it.kind.name}" }) { item ->
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(providerName(card.account.platform), fontWeight = FontWeight.SemiBold)
-                            Text("${card.account.label} · ${card.quota.kind.label()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(providerName(item.account.platform), fontWeight = FontWeight.SemiBold)
+                            Text("${item.account.label} · ${item.kind.label()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.takenAtEpochMillis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${card.quota.usedPercent}% used", fontWeight = FontWeight.Bold)
-                            Text("Latest entry · ${stateLabel(card.quota.dataState)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.usedPercent?.let { "${it}% used" } ?: "—", fontWeight = FontWeight.Bold)
+                            Text(stateLabel(item.dataState), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
