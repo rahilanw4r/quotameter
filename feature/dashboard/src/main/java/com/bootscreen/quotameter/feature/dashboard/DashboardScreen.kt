@@ -29,12 +29,15 @@ fun DashboardScreen(
     cards: List<DashboardCardModel>,
     history: List<DashboardHistoryItem>,
     onAddAccount: (Platform, String, String?) -> Unit,
+    onUpdateAccount: (AccountEntity, String, String?) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var tab by remember { mutableStateOf(HomeTab.OVERVIEW) }
     var showAddAccount by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var accountToRemove by remember { mutableStateOf<AccountEntity?>(null) }
     var manualTarget by remember { mutableStateOf<DashboardCardModel?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
@@ -73,7 +76,8 @@ fun DashboardScreen(
                 cards, now,
                 onAddAccount = { showAddAccount = true },
                 onAddUsage = { manualTarget = it },
-                onRemoveAccount = onRemoveAccount,
+                onEditAccount = { editingAccount = it.account },
+                onRemoveAccount = { accountToRemove = it },
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
@@ -88,6 +92,30 @@ fun DashboardScreen(
                 onAddAccount(platform, label, plan)
                 showAddAccount = false
             }
+        )
+    }
+    editingAccount?.let { account ->
+        AddAccountDialog(
+            existingAccount = account,
+            onDismiss = { editingAccount = null },
+            onSave = { _, label, plan ->
+                onUpdateAccount(account, label, plan)
+                editingAccount = null
+            }
+        )
+    }
+    accountToRemove?.let { account ->
+        AlertDialog(
+            onDismissRequest = { accountToRemove = null },
+            title = { Text("Remove account?") },
+            text = { Text("This permanently removes ${account.label} and its locally stored usage history from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemoveAccount(account.id)
+                    accountToRemove = null
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { accountToRemove = null }) { Text("Cancel") } }
         )
     }
     manualTarget?.let { target ->
@@ -167,7 +195,8 @@ private fun AccountsContent(
     now: Long,
     onAddAccount: () -> Unit,
     onAddUsage: (DashboardCardModel) -> Unit,
-    onRemoveAccount: (String) -> Unit,
+    onEditAccount: (DashboardCardModel) -> Unit,
+    onRemoveAccount: (AccountEntity) -> Unit,
     modifier: Modifier
 ) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -183,7 +212,10 @@ private fun AccountsContent(
         items(cards, key = { "account-${it.account.id}" }) { card ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UsageCard(card, now, onAddUsage = { onAddUsage(card) })
-                TextButton(onClick = { onRemoveAccount(card.account.id) }, modifier = Modifier.align(Alignment.End)) { Text("Remove account", color = MaterialTheme.colorScheme.error) }
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
+                    TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }
@@ -353,19 +385,19 @@ private fun SettingRow(title: String, detail: String) {
 }
 
 @Composable
-private fun AddAccountDialog(onDismiss: () -> Unit, onSave: (Platform, String, String?) -> Unit) {
-    var platform by remember { mutableStateOf(Platform.CHATGPT) }
-    var label by remember { mutableStateOf("Personal") }
-    var plan by remember { mutableStateOf("") }
+private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: () -> Unit, onSave: (Platform, String, String?) -> Unit) {
+    var platform by remember(existingAccount) { mutableStateOf(existingAccount?.platform ?: Platform.CHATGPT) }
+    var label by remember(existingAccount) { mutableStateOf(existingAccount?.label ?: "Personal") }
+    var plan by remember(existingAccount) { mutableStateOf(existingAccount?.plan.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add an account") },
+        title = { Text(if (existingAccount == null) "Add an account" else "Edit account") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Provider", style = MaterialTheme.typography.labelMedium)
                 Platform.entries.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = platform == item, onClick = { platform = item })
+                        RadioButton(selected = platform == item, onClick = { platform = item }, enabled = existingAccount == null)
                         Text(providerName(item))
                     }
                 }
@@ -373,7 +405,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onSave: (Platform, String, S
                 OutlinedTextField(plan, { plan = it }, label = { Text("Plan (optional)") }, singleLine = true)
             }
         },
-        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }) }) { Text("Add account") } },
+        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
