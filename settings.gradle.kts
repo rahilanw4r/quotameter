@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "QuotaMeter"
-include(":app", ":core:designsystem", ":core:data", ":core:network", ":core:security", ":feature:dashboard", ":provider:fake", ":provider:claude")
+include(":app", ":core:designsystem", ":core:data", ":core:network", ":core:security", ":feature:dashboard", ":provider:fake", ":provider:claude", ":provider:chatgpt")
