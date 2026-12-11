@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -418,7 +419,10 @@ private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: 
         onDismissRequest = onDismiss,
         title = { Text(if (existingAccount == null) "Add an account" else "Edit account") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Provider", style = MaterialTheme.typography.labelMedium)
                 Platform.entries.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
