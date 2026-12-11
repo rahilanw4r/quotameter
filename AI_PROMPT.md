@@ -4,6 +4,21 @@ Paste one of these into Claude Code, Codex, Antigravity or any coding agent that
 
 ---
 
+## Short prompt (for tools that don't read the repo)
+
+Use this in any chat or tool that can't open the repository. It points the AI at the README by URL. If the repo is private or the tool can't open links, paste the full contents of README.md right after the prompt instead.
+
+```
+I'm building QuotaMeter, a native Android app (Kotlin + Jetpack Compose + Material 3): one dashboard for my AI subscription limits (Claude, ChatGPT, Codex, Google Antigravity) with multiple accounts, live reset countdowns, alerts at 80/90/100%, and usage history.
+
+Read the full spec first: https://github.com/rahilanw4r/quotameter/blob/main/README.md
+(Working rules: https://github.com/rahilanw4r/quotameter/blob/main/AGENTS.md)
+
+Then start Milestone 1 (Foundation): project setup, Material 3 dark/light theme, Room data model, the UsageProvider interface with a fake provider, and the Dashboard screen on sample data. Keep the UI minimal and original (no generic AI look, no emoji icons, no brand logos). Never fabricate data, never log secrets, and don't call Google's internal Antigravity APIs. Work in small commits and stop after Milestone 1 to summarize.
+```
+
+---
+
 ## Prompt 1: Kickoff (start here)
 
 ```
