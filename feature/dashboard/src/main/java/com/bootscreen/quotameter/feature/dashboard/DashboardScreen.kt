@@ -121,6 +121,7 @@ fun DashboardScreen(
     manualTarget?.let { target ->
         ManualUsageDialog(
             account = target.account,
+            initialQuota = target.quota,
             onDismiss = { manualTarget = null },
             onSave = { percent, resetHours, kind ->
                 onSaveManualUsage(target.account.id, percent, System.currentTimeMillis() / 1000 + resetHours * 3600, kind)
@@ -313,7 +314,7 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: () -> Uni
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onAddUsage, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add usage" else "Update") }
+                TextButton(onClick = onAddUsage, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add estimate" else "Edit estimate") }
             }
         }
     }
@@ -411,10 +412,13 @@ private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: 
 }
 
 @Composable
-private fun ManualUsageDialog(account: AccountEntity, onDismiss: () -> Unit, onSave: (Int, Long, WindowKind) -> Unit) {
-    var percentText by remember { mutableStateOf("") }
-    var resetText by remember { mutableStateOf("5") }
-    var kind by remember { mutableStateOf(WindowKind.SESSION_5H) }
+private fun ManualUsageDialog(account: AccountEntity, initialQuota: DashboardQuota?, onDismiss: () -> Unit, onSave: (Int, Long, WindowKind) -> Unit) {
+    val initialResetHours = initialQuota?.resetAtEpochSeconds?.let { resetAt ->
+        (((resetAt - System.currentTimeMillis() / 1000).coerceAtLeast(3600) / 3600).coerceAtMost(720)).toString()
+    } ?: "5"
+    var percentText by remember(initialQuota) { mutableStateOf(initialQuota?.usedPercent?.toString().orEmpty()) }
+    var resetText by remember(initialQuota) { mutableStateOf(initialResetHours) }
+    var kind by remember(initialQuota) { mutableStateOf(initialQuota?.kind ?: WindowKind.SESSION_5H) }
     val percent = percentText.toIntOrNull()
     val hours = resetText.toLongOrNull()
     AlertDialog(
