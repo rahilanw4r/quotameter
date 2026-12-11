@@ -39,7 +39,8 @@ ChatGPT Plus/Pro, Codex subscription limits and Antigravity plan quotas remain u
 |---|---|---|
 | Claude.ai Pro/Max | No supported consumer subscription quota API | Official consumer quota authorization/data source |
 | Claude API | Anthropic organization Admin/Analytics key; daily token analytics | Eligible Claude Console/Enterprise organization credential |
-| ChatGPT subscription | Manual estimate only; no supported subscription quota endpoint | Official consumer quota authorization/data source |\n| OpenAI API | OpenAI organization Admin API key; daily token usage | Organization Admin API key with usage access |
+| ChatGPT subscription | Manual estimate only; no supported subscription quota endpoint | Official consumer quota authorization/data source |
+| OpenAI API | OpenAI organization Admin API key; daily token usage | Organization Admin API key with usage access |
 | Codex subscription | Manual estimate only; no supported subscription quota endpoint | Official consumer quota authorization/data source |
 | Antigravity plan | Manual estimate only | Documented external quota API / approved integration path |
 
