@@ -24,6 +24,18 @@ interface QuotaMeterDao {
     @Query("SELECT * FROM usage_snapshots ORDER BY takenAtEpochMillis DESC")
     fun observeAllSnapshots(): Flow<List<UsageSnapshotEntity>>
 
+    @Query("SELECT * FROM api_usage WHERE accountId = :accountId ORDER BY periodStartEpochSeconds DESC")
+    fun observeApiUsage(accountId: String): Flow<List<ApiUsageEntity>>
+
+    @Query("SELECT * FROM api_usage ORDER BY periodStartEpochSeconds DESC")
+    fun observeAllApiUsage(): Flow<List<ApiUsageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertApiUsage(rows: List<ApiUsageEntity>)
+
+    @Query("DELETE FROM api_usage WHERE accountId = :accountId")
+    suspend fun deleteApiUsageForAccount(accountId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAccount(account: AccountEntity)
 
