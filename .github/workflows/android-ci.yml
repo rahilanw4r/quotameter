@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - milestone-*
+      - milestone-*/**
   pull_request:
   workflow_dispatch:
 
