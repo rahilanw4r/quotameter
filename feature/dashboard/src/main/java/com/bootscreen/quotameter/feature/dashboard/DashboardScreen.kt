@@ -28,8 +28,6 @@ private enum class HomeTab(val label: String, val glyph: String) {
 fun DashboardScreen(
     cards: List<DashboardCardModel>,
     history: List<DashboardHistoryItem>,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
     onAddAccount: (Platform, String, String?) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
@@ -67,7 +65,7 @@ fun DashboardScreen(
     ) { padding ->
         when (tab) {
             HomeTab.OVERVIEW -> OverviewContent(
-                cards, now, isRefreshing, onRefresh,
+                cards, now,
                 onAddUsage = { manualTarget = it },
                 modifier = Modifier.padding(padding)
             )
@@ -109,20 +107,14 @@ fun DashboardScreen(
 private fun OverviewContent(
     cards: List<DashboardCardModel>,
     now: Long,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
     onAddUsage: (DashboardCardModel) -> Unit,
     modifier: Modifier
 ) {
     val used = cards.mapNotNull { it.quota.usedPercent }
     val nearLimit = used.count { it >= 80 }
     val liveCount = cards.count { it.quota.dataState == DataState.LIVE }
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyColumn(
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -148,7 +140,7 @@ private fun OverviewContent(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Usage overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onRefresh) { Text("Refresh") }
+                    Text("MANUAL TRACKING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (cards.isEmpty()) {
@@ -167,7 +159,6 @@ private fun OverviewContent(
                 }
             }
         }
-    }
 }
 
 @Composable
