@@ -30,7 +30,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun QuotaMeterApp() {
     val scope = rememberCoroutineScope()
-    val accounts = remember { mutableStateListOf<AccountEntity>().apply { addAll(FakeUsageProvider.sampleAccounts()) } }
+    val initialAccounts = remember { FakeUsageProvider.sampleAccounts() }
+    val demoAccountIds = remember { initialAccounts.map { it.id }.toSet() }
+    val manuallyEditedIds = remember { mutableStateSetOf<String>() }
+    val accounts = remember { mutableStateListOf<AccountEntity>().apply { addAll(initialAccounts) } }
     val cards = remember { mutableStateListOf<DashboardCardModel>() }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -38,7 +41,7 @@ private fun QuotaMeterApp() {
         isRefreshing = true
         try {
             val updated = coroutineScope {
-                accounts.map { account ->
+                accounts.filter { it.id in demoAccountIds }.map { account ->
                     async {
                         val result = FakeUsageProvider(account.platform).fetchUsage(account)
                         if (result is ProviderResult.Live) {
@@ -53,10 +56,10 @@ private fun QuotaMeterApp() {
                     }
                 }.awaitAll()
             }
-            val manual = cards.filter { it.quota.dataState == DataState.ESTIMATED && it.account.id !in accounts.map(AccountEntity::id) }
+            val manualOverrides = cards.filter { it.account.id in manuallyEditedIds }.associateBy { it.account.id }
             cards.clear()
-            cards.addAll(updated)
-            cards.addAll(manual)
+            cards.addAll(updated.map { manualOverrides[it.account.id] ?: it })
+            cards.addAll(manualOverrides.values.filter { saved -> updated.none { it.account.id == saved.account.id } })
         } finally { isRefreshing = false }
     }
 
@@ -74,6 +77,7 @@ private fun QuotaMeterApp() {
         onSaveManualUsage = { accountId, usedPercent, resetAt, kind ->
             val index = cards.indexOfFirst { it.account.id == accountId }
             if (index >= 0) {
+                manuallyEditedIds.add(accountId)
                 val current = cards[index]
                 cards[index] = current.copy(quota = DashboardQuota(kind, usedPercent, resetAt, DataState.ESTIMATED))
             }
