@@ -13,5 +13,14 @@ data class DashboardQuota(
 
 data class DashboardCardModel(
     val account: AccountEntity,
-    val quota: DashboardQuota
+    val quota: DashboardQuota,
+    val additionalQuotas: List<DashboardQuota> = emptyList()
+)
+
+data class DashboardHistoryItem(
+    val account: AccountEntity,
+    val kind: WindowKind,
+    val usedPercent: Int?,
+    val dataState: DataState,
+    val takenAtEpochMillis: Long
 )
