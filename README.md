@@ -22,7 +22,7 @@ The current build includes:
 - Settings screen with appearance, notifications, privacy, and connection placeholders.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
 
-The initial cards are clearly marked demo estimates. Added accounts begin unavailable until a value is entered. Manual entries remain labelled as estimates.
+The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots and usage history are stored locally in Room. Manual entries remain labelled as estimates.
 
 ## Provider integration status
 
@@ -60,11 +60,10 @@ A Gradle wrapper is not yet committed. CI will use a pinned Gradle distribution.
 
 ## Roadmap
 
-1. Complete and validate the app UI.
-2. Persist accounts and usage snapshots in Room; add edit, remove and export flows.
-3. Add onboarding, connection status and per-provider disclosures.
-4. Add authorized provider integrations only after approvals are obtained.
-5. Add background sync, notifications, history charts, widgets and release hardening.
+1. Complete and validate the app UI and local Room persistence.
+2. Add account editing, export, onboarding and per-provider disclosures.
+3. Add authorized provider integrations only after approvals are obtained.
+4. Add background sync, notifications, history charts, widgets and release hardening.
 
 ## Privacy
 
