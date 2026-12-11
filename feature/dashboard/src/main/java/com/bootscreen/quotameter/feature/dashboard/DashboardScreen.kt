@@ -187,7 +187,7 @@ private fun OverviewContent(
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Data transparency", fontWeight = FontWeight.SemiBold)
-                        Text("Manual quota entries are estimates. Connected Anthropic and OpenAI organization keys can report API token usage; those totals are separate from consumer subscription limits.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Add a provider API key to verify a real API account. Anthropic/OpenAI Admin keys can also report organization token usage. Consumer plan quotas (Claude Pro, ChatGPT Plus/Pro, Codex and Antigravity) are not exposed through these API credentials.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -219,9 +219,7 @@ private fun AccountsContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (card.account.platform == Platform.CLAUDE || card.account.platform == Platform.CHATGPT) {
-                        TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Sync API") }
-                    }
+                    TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Verify / Sync") }
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
@@ -271,7 +269,7 @@ private fun SettingsContent(modifier: Modifier) {
         item { SettingRow("Appearance", "Follows your device theme") }
         item { SettingRow("Notifications", "Usage alerts will be configurable here") }
         item { SettingRow("Data & privacy", "Usage data stays on this device") }
-        item { SettingRow("Provider connections", "Anthropic and OpenAI organization API usage supported; subscription quota access is limited") }
+        item { SettingRow("Provider connections", "API-key verification for Claude, OpenAI, Codex API access and Gemini API; subscription quota access is not publicly exposed") }
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -296,6 +294,7 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(providerName(card.account.platform), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("${card.account.label} · ${card.account.plan ?: "Plan not set"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(connectionLabel(card.account.status), style = MaterialTheme.typography.labelSmall, color = if (card.account.status == ConnectionStatus.CONNECTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 StateChip(card.quota.dataState)
@@ -429,11 +428,17 @@ private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: 
                 }
                 OutlinedTextField(label, { label = it }, label = { Text("Account label") }, singleLine = true)
                 OutlinedTextField(plan, { plan = it }, label = { Text("Plan (optional)") }, singleLine = true)
-                if (platform == Platform.CLAUDE || platform == Platform.CHATGPT) {
-                    Text(if (platform == Platform.CLAUDE) "Anthropic organization Admin API key" else "OpenAI organization Admin API key", style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("Admin API key (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                    Text("Reads organization API token usage only. It does not connect Claude Pro/Max or ChatGPT/Codex subscription quotas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text("Connect a real API account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Provider API key") },
+                    placeholder = { Text("Paste API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Text(apiKeyHelp(platform), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("The key is encrypted on this device and sent directly to the provider over HTTPS. QuotaMeter never asks for your provider password. API access is not the same as a consumer subscription login.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             }
         },
         confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }, apiKey.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
@@ -478,6 +483,19 @@ private fun ManualUsageDialog(account: AccountEntity, initialQuota: DashboardQuo
     )
 }
 
+private fun apiKeyHelp(platform: Platform) = when (platform) {
+    Platform.CLAUDE -> "Use an Anthropic Console API key. An organization Admin/Analytics key is required for daily token analytics; a standard API key verifies API access only."
+    Platform.CHATGPT -> "Use an OpenAI Platform API key. An organization Admin API key is required for organization usage analytics. This does not read ChatGPT Plus/Pro quota."
+    Platform.CODEX -> "Use an OpenAI Platform API key for Codex-related API usage. This is pay-as-you-go API access, not Codex subscription authentication or included plan quota."
+    Platform.ANTIGRAVITY -> "Use a Google AI Studio Gemini API key to verify Gemini API access. This is separate from Google Antigravity sign-in and plan quota."
+}
+private fun connectionLabel(status: ConnectionStatus) = when (status) {
+    ConnectionStatus.CONNECTED -> "API key verified"
+    ConnectionStatus.SYNCING -> "Connecting…"
+    ConnectionStatus.STALE -> "Not connected"
+    ConnectionStatus.ERROR -> "Connection error"
+    ConnectionStatus.NEEDS_REAUTH -> "Credential rejected · reconnect"
+}
 private fun providerName(platform: Platform) = when (platform) {
     Platform.CLAUDE -> "Claude"
     Platform.CHATGPT -> "ChatGPT"
