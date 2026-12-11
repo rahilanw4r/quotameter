@@ -39,7 +39,7 @@ class ClaudeUsageProvider(
         return withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(USAGE_URL).openConnection() as HttpURLConnection).apply {
+                val http = (URL(USAGE_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 10_000
                     readTimeout = 10_000
@@ -47,9 +47,10 @@ class ClaudeUsageProvider(
                     setRequestProperty("anthropic-beta", OAUTH_BETA_HEADER)
                     setRequestProperty("Accept", "application/json")
                 }
-                when (connection.responseCode) {
+                connection = http
+                when (http.responseCode) {
                     200 -> {
-                        val body = connection.inputStream.bufferedReader().use { it.readText() }
+                        val body = http.inputStream.bufferedReader().use { it.readText() }
                         val now = System.currentTimeMillis()
                         val snapshotId = UUID.randomUUID().toString()
                         val windows = ClaudeUsageParser.parse(account.id, snapshotId, body)
