@@ -15,3 +15,11 @@ data class DashboardCardModel(
     val account: AccountEntity,
     val quota: DashboardQuota
 )
+
+data class DashboardHistoryItem(
+    val account: AccountEntity,
+    val kind: WindowKind,
+    val usedPercent: Int?,
+    val dataState: DataState,
+    val takenAtEpochMillis: Long
+)
