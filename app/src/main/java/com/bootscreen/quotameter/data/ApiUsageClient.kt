@@ -12,8 +12,9 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 data class AccountConnectionResult(val usageRows: List<ApiUsageEntity>, val message: String, val usageAnalyticsAvailable: Boolean)
+class ProviderApiException(val statusCode: Int, message: String) : IllegalStateException("HTTP $statusCode: $message")
 
-/** Uses documented provider APIs only. Consumer subscription quota endpoints are not exposed here. */
+/** Uses documented API credentials only. Consumer subscription sessions are not supported. */
 class ApiUsageClient {
     suspend fun connect(accountId: String, platform: Platform, secret: String, days: Int = 30): AccountConnectionResult =
         withContext(Dispatchers.IO) {
@@ -30,23 +31,25 @@ class ApiUsageClient {
             }
         }
 
-    private fun connectAnthropic(accountId: String, key: String, days: Int): AccountConnectionResult {
-        if (!key.startsWith("sk-ant-admin")) {
+    private fun connectAnthropic(accountId: String, key: String, days: Int): AccountConnectionResult =
+        try {
+            val rows = fetchClaudeUsage(accountId, key, days)
+            AccountConnectionResult(rows, "Anthropic organization analytics synced (${rows.size} daily records).", true)
+        } catch (error: ProviderApiException) {
+            if (error.statusCode !in setOf(400, 401, 403, 404)) throw error
             validateAnthropic(key)
-            return AccountConnectionResult(emptyList(), "Anthropic API key verified. Daily organization analytics requires an Admin/Analytics key.", false)
+            AccountConnectionResult(emptyList(), "Anthropic API key verified. Organization analytics is unavailable for this credential or organization.", false)
         }
-        val rows = fetchClaudeUsage(accountId, key, days)
-        return AccountConnectionResult(rows, "Anthropic organization analytics synced (${rows.size} daily records).", true)
-    }
 
-    private fun connectOpenAi(accountId: String, key: String, days: Int, label: String): AccountConnectionResult {
-        if (!key.startsWith("sk-admin")) {
+    private fun connectOpenAi(accountId: String, key: String, days: Int, label: String): AccountConnectionResult =
+        try {
+            val rows = fetchOpenAiUsage(accountId, key, days)
+            AccountConnectionResult(rows, "OpenAI organization analytics synced (${rows.size} daily records).", true)
+        } catch (error: ProviderApiException) {
+            if (error.statusCode !in setOf(400, 401, 403, 404)) throw error
             validateOpenAi(key)
-            return AccountConnectionResult(emptyList(), "$label key verified. Organization usage analytics requires an OpenAI Admin API key.", false)
+            AccountConnectionResult(emptyList(), "$label key verified. Organization usage analytics requires an eligible Admin API key.", false)
         }
-        val rows = fetchOpenAiUsage(accountId, key, days)
-        return AccountConnectionResult(rows, "OpenAI organization analytics synced (${rows.size} daily records).", true)
-    }
 
     private fun validateAnthropic(key: String) {
         request("https://api.anthropic.com/v1/models?limit=1", mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"))
@@ -60,42 +63,49 @@ class ApiUsageClient {
         request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", mapOf("x-goog-api-key" to key))
     }
 
+    private data class OpenAiTotals(
+        val start: Long, val end: Long,
+        var input: Long = 0, var output: Long = 0, var cached: Long = 0, var requests: Long = 0
+    )
+
     private fun fetchOpenAiUsage(accountId: String, key: String, days: Int): List<ApiUsageEntity> {
-        val end = Instant.now().epochSecond
-        val start = Instant.now().minus(days.toLong(), ChronoUnit.DAYS).epochSecond
-        val url = "https://api.openai.com/v1/organization/usage/completions?start_time=$start&end_time=$end&bucket_width=1d&limit=31"
-        val json = request(url, mapOf("Authorization" to "Bearer $key", "Content-Type" to "application/json"))
-        val buckets = json.optJSONArray("data") ?: return emptyList()
-        val fetchedAt = System.currentTimeMillis()
-        return buildList {
-            for (i in 0 until buckets.length()) {
-                val bucket = buckets.optJSONObject(i) ?: continue
+        val now = Instant.now()
+        val end = now.epochSecond
+        val start = now.minus(days.toLong(), ChronoUnit.DAYS).epochSecond
+        val base = "https://api.openai.com/v1/organization/usage/completions?start_time=$start&end_time=$end&bucket_width=1d&limit=31"
+        val headers = mapOf("Authorization" to "Bearer $key", "Content-Type" to "application/json")
+        val buckets = linkedMapOf<Long, OpenAiTotals>()
+        var page: String? = null
+        var pageCount = 0
+        do {
+            val json = request(base + (page?.let { "&page=${encode(it)}" } ?: ""), headers)
+            val data = json.optJSONArray("data")
+            if (data != null) for (i in 0 until data.length()) {
+                val bucket = data.optJSONObject(i) ?: continue
+                val bucketStart = bucket.optLong("start_time")
+                if (bucketStart <= 0L) continue
+                val totals = buckets.getOrPut(bucketStart) { OpenAiTotals(bucketStart, bucket.optLong("end_time")) }
                 val results = bucket.optJSONArray("results") ?: continue
-                var input = 0L
-                var output = 0L
-                var cached = 0L
-                var requests = 0L
                 for (j in 0 until results.length()) {
                     val row = results.optJSONObject(j) ?: continue
-                    input += row.optLong("input_tokens")
-                    output += row.optLong("output_tokens")
-                    cached += row.optLong("input_cached_tokens")
-                    requests += row.optLong("num_model_requests")
+                    totals.input += row.optLong("input_tokens")
+                    totals.output += row.optLong("output_tokens")
+                    totals.cached += row.optLong("input_cached_tokens")
+                    totals.requests += row.optLong("num_model_requests")
                 }
-                add(ApiUsageEntity(
-                    id = "$accountId:openai:${bucket.optLong("start_time")}",
-                    accountId = accountId,
-                    periodStartEpochSeconds = bucket.optLong("start_time"),
-                    periodEndEpochSeconds = bucket.optLong("end_time"),
-                    inputTokens = input,
-                    outputTokens = output,
-                    cachedInputTokens = cached,
-                    requests = requests,
-                    costMicrosUsd = null,
-                    model = null,
-                    fetchedAtEpochMillis = fetchedAt
-                ))
             }
+            page = json.optString("next_page").takeIf { json.optBoolean("has_more") && it.isNotBlank() && it != "null" }
+            pageCount++
+        } while (page != null && pageCount < MAX_PAGES)
+
+        val fetchedAt = System.currentTimeMillis()
+        return buckets.values.sortedBy { it.start }.map { bucket ->
+            ApiUsageEntity(
+                id = "$accountId:openai:${bucket.start}", accountId = accountId,
+                periodStartEpochSeconds = bucket.start, periodEndEpochSeconds = bucket.end,
+                inputTokens = bucket.input, outputTokens = bucket.output, cachedInputTokens = bucket.cached,
+                requests = bucket.requests, costMicrosUsd = null, model = null, fetchedAtEpochMillis = fetchedAt
+            )
         }
     }
 
@@ -103,40 +113,43 @@ class ApiUsageClient {
         val now = Instant.now()
         val start = now.minus(days.toLong(), ChronoUnit.DAYS).toString()
         val end = now.toString()
-        val query = "starting_at=${encode(start)}&ending_at=${encode(end)}&time_bucket_width=1d&limit=31"
-        val json = request("https://api.anthropic.com/v1/organizations/analytics/usage?$query", mapOf(
+        val base = "https://api.anthropic.com/v1/organizations/analytics/usage?starting_at=${encode(start)}&ending_at=${encode(end)}&time_bucket_width=1d&limit=1000"
+        val headers = mapOf(
             "x-api-key" to key,
             "anthropic-version" to "2026-10-21",
             "anthropic-beta" to "analytics-usage-cost-2026-08-24"
-        ))
-        val rows = json.optJSONArray("data") ?: return emptyList()
+        )
+        val output = mutableListOf<ApiUsageEntity>()
         val fetchedAt = System.currentTimeMillis()
-        return buildList {
-            for (i in 0 until rows.length()) {
-                val row = rows.optJSONObject(i) ?: continue
+        var page: String? = null
+        var pageCount = 0
+        do {
+            val json = request(base + (page?.let { "&page=${encode(it)}" } ?: ""), headers)
+            val data = json.optJSONArray("data")
+            if (data != null) for (i in 0 until data.length()) {
+                val row = data.optJSONObject(i) ?: continue
                 val usage = row.optJSONObject("usage") ?: continue
-                val cacheCreation = usage.optJSONObject("cache_creation")
+                val creation = usage.optJSONObject("cache_creation")
                 val cacheRead = usage.optLong("cache_read_input_tokens")
-                val cacheWrite = (cacheCreation?.optLong("ephemeral_5m_input_tokens") ?: 0L) +
-                    (cacheCreation?.optLong("ephemeral_1h_input_tokens") ?: 0L)
-                val startEpoch = parseEpoch(row.optString("starting_at"))
-                val endEpoch = parseEpoch(row.optString("ending_at"))
-                if (startEpoch <= 0L || endEpoch <= startEpoch) continue
-                add(ApiUsageEntity(
-                    id = "$accountId:claude:$startEpoch",
-                    accountId = accountId,
-                    periodStartEpochSeconds = startEpoch,
-                    periodEndEpochSeconds = endEpoch,
+                val cacheWrite = (creation?.optLong("ephemeral_5m_input_tokens") ?: 0L) +
+                    (creation?.optLong("ephemeral_1h_input_tokens") ?: 0L)
+                val rowStart = parseEpoch(row.optString("starting_at"))
+                val rowEnd = parseEpoch(row.optString("ending_at"))
+                if (rowStart <= 0L || rowEnd <= rowStart) continue
+                output += ApiUsageEntity(
+                    id = "$accountId:claude:$rowStart", accountId = accountId,
+                    periodStartEpochSeconds = rowStart, periodEndEpochSeconds = rowEnd,
                     inputTokens = usage.optLong("uncached_input_tokens") + cacheRead + cacheWrite,
-                    outputTokens = usage.optLong("output_tokens"),
-                    cachedInputTokens = cacheRead,
-                    requests = usage.optLong("requests"),
-                    costMicrosUsd = null,
+                    outputTokens = usage.optLong("output_tokens"), cachedInputTokens = cacheRead + cacheWrite,
+                    requests = usage.optLong("requests"), costMicrosUsd = null,
                     model = row.optJSONObject("group")?.optString("model")?.takeIf { it.isNotBlank() && it != "null" },
                     fetchedAtEpochMillis = fetchedAt
-                ))
+                )
             }
-        }
+            page = json.optString("next_page").takeIf { json.optBoolean("has_more") && it.isNotBlank() && it != "null" }
+            pageCount++
+        } while (page != null && pageCount < MAX_PAGES)
+        return output
     }
 
     private fun request(url: String, headers: Map<String, String>): JSONObject {
@@ -150,8 +163,11 @@ class ApiUsageClient {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                val message = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() && it != "null" } ?: "Provider rejected the credential (HTTP $status).")
+                val message = runCatching {
+                    val error = JSONObject(body)
+                    error.optJSONObject("error")?.optString("message") ?: error.optString("message")
+                }.getOrNull()
+                throw ProviderApiException(status, message?.takeIf { it.isNotBlank() && it != "null" } ?: "Provider rejected the credential.")
             }
             JSONObject(body)
         } finally {
@@ -161,4 +177,8 @@ class ApiUsageClient {
 
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8.name())
     private fun parseEpoch(value: String): Long = runCatching { Instant.parse(value).epochSecond }.getOrDefault(0L)
+
+    private companion object {
+        const val MAX_PAGES = 10
+    }
 }
