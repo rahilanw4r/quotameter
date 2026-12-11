@@ -38,7 +38,7 @@ fun DashboardScreen(
     var showAddAccount by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToRemove by remember { mutableStateOf<AccountEntity?>(null) }
-    var manualTarget by remember { mutableStateOf<DashboardCardModel?>(null) }
+    var manualTarget by remember { mutableStateOf<Pair<DashboardCardModel, DashboardQuota?>?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
 
@@ -69,13 +69,13 @@ fun DashboardScreen(
         when (tab) {
             HomeTab.OVERVIEW -> OverviewContent(
                 cards, now,
-                onAddUsage = { manualTarget = it },
+                onAddUsage = { card, quota -> manualTarget = card to quota },
                 modifier = Modifier.padding(padding)
             )
             HomeTab.ACCOUNTS -> AccountsContent(
                 cards, now,
                 onAddAccount = { showAddAccount = true },
-                onAddUsage = { manualTarget = it },
+                onAddUsage = { card, quota -> manualTarget = card to quota },
                 onEditAccount = { editingAccount = it.account },
                 onRemoveAccount = { accountToRemove = it },
                 modifier = Modifier.padding(padding)
@@ -118,10 +118,10 @@ fun DashboardScreen(
             dismissButton = { TextButton(onClick = { accountToRemove = null }) { Text("Cancel") } }
         )
     }
-    manualTarget?.let { target ->
+    manualTarget?.let { (target, quota) ->
         ManualUsageDialog(
             account = target.account,
-            initialQuota = target.quota,
+            initialQuota = quota,
             onDismiss = { manualTarget = null },
             onSave = { percent, resetHours, kind ->
                 onSaveManualUsage(target.account.id, percent, System.currentTimeMillis() / 1000 + resetHours * 3600, kind)
@@ -136,7 +136,7 @@ fun DashboardScreen(
 private fun OverviewContent(
     cards: List<DashboardCardModel>,
     now: Long,
-    onAddUsage: (DashboardCardModel) -> Unit,
+    onAddUsage: (DashboardCardModel, DashboardQuota?) -> Unit,
     modifier: Modifier
 ) {
     val allQuotas = cards.flatMap { listOf(it.quota) + it.additionalQuotas }
@@ -177,7 +177,7 @@ private fun OverviewContent(
                 item { EmptyState("No accounts yet", "Add an AI account to start tracking your usage.") }
             } else {
                 items(cards, key = { it.account.id }) { card ->
-                    UsageCard(card, now, onAddUsage = { onAddUsage(card) })
+                    UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 }
             }
             item {
@@ -196,7 +196,7 @@ private fun AccountsContent(
     cards: List<DashboardCardModel>,
     now: Long,
     onAddAccount: () -> Unit,
-    onAddUsage: (DashboardCardModel) -> Unit,
+    onAddUsage: (DashboardCardModel, DashboardQuota?) -> Unit,
     onEditAccount: (DashboardCardModel) -> Unit,
     onRemoveAccount: (AccountEntity) -> Unit,
     modifier: Modifier
@@ -213,7 +213,7 @@ private fun AccountsContent(
         if (cards.isEmpty()) item { EmptyState("Nothing here yet", "Add your first provider account.") }
         items(cards, key = { "account-${it.account.id}" }) { card ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                UsageCard(card, now, onAddUsage = { onAddUsage(card) })
+                UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
@@ -277,7 +277,7 @@ private fun SettingsContent(modifier: Modifier) {
 }
 
 @Composable
-private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: () -> Unit) {
+private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (DashboardQuota) -> Unit) {
     val percent = card.quota.usedPercent
     val remaining = percent?.let { 100 - it }
     val reset = card.quota.resetAtEpochSeconds?.minus(now / 1000)
@@ -310,23 +310,26 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: () -> Uni
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
             card.additionalQuotas.forEach { quota ->
-                QuotaWindowRow(quota)
+                QuotaWindowRow(quota, onEdit = { onAddUsage(quota) })
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onAddUsage, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add estimate" else "Edit estimate") }
+                TextButton(onClick = { onAddUsage(card.quota) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (percent == null) "Add estimate" else "Edit estimate") }
             }
         }
     }
 }
 
 @Composable
-private fun QuotaWindowRow(quota: DashboardQuota) {
+private fun QuotaWindowRow(quota: DashboardQuota, onEdit: () -> Unit) {
     val percent = quota.usedPercent
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(quota.kind.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(percent?.let { "$it% used" } ?: "Unavailable", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(percent?.let { "$it% used" } ?: "Unavailable", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Edit") }
+            }
         }
         LinearProgressIndicator(
             progress = { (percent ?: 0).coerceIn(0, 100) / 100f },
