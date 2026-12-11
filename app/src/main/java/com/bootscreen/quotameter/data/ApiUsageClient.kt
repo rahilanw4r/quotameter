@@ -23,7 +23,14 @@ class ApiUsageClient {
             when (platform) {
                 Platform.CLAUDE -> connectAnthropic(accountId, secret, days)
                 Platform.CHATGPT -> connectOpenAi(accountId, secret, days, "OpenAI API")
-                Platform.CODEX -> connectOpenAi(accountId, secret, days, "Codex API-key access")
+                Platform.CODEX -> {
+                    validateOpenAi(secret)
+                    AccountConnectionResult(
+                        emptyList(),
+                        "OpenAI API key verified. Codex subscription quota is not available; API-key mode uses separate pay-as-you-go API billing.",
+                        false
+                    )
+                }
                 Platform.ANTIGRAVITY -> {
                     validateGemini(secret)
                     AccountConnectionResult(emptyList(), "Google Gemini API key verified. Antigravity subscription quota is not exposed by this API.", false)
