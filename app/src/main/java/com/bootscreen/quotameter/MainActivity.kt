@@ -51,17 +51,31 @@ private fun QuotaMeterApp(dao: QuotaMeterDao) {
     val snapshotById = remember(snapshots) { snapshots.associateBy { it.id } }
     val cards = remember(accounts, windows, snapshots) {
         accounts.map { account ->
-            val latest = windows
+            val latestByKind = windows
                 .filter { it.accountId == account.id }
-                .maxByOrNull { snapshotById[it.snapshotId]?.takenAtEpochMillis ?: 0L }
+                .groupBy { it.kind }
+                .mapNotNull { (_, candidates) ->
+                    candidates.maxByOrNull { snapshotById[it.snapshotId]?.takenAtEpochMillis ?: 0L }
+                }
+                .sortedBy { it.kind.ordinal }
+            val primary = latestByKind.firstOrNull()
+            val toQuota: (UsageWindowEntity) -> DashboardQuota = { window ->
+                DashboardQuota(
+                    kind = window.kind,
+                    usedPercent = window.usedPercent,
+                    resetAtEpochSeconds = window.resetAtEpochSeconds,
+                    dataState = window.dataState
+                )
+            }
             DashboardCardModel(
                 account = account,
-                quota = DashboardQuota(
-                    kind = latest?.kind ?: WindowKind.SESSION_5H,
-                    usedPercent = latest?.usedPercent,
-                    resetAtEpochSeconds = latest?.resetAtEpochSeconds,
-                    dataState = latest?.dataState ?: DataState.UNAVAILABLE
-                )
+                quota = primary?.let(toQuota) ?: DashboardQuota(
+                    kind = WindowKind.SESSION_5H,
+                    usedPercent = null,
+                    resetAtEpochSeconds = null,
+                    dataState = DataState.UNAVAILABLE
+                ),
+                additionalQuotas = latestByKind.drop(1).map(toQuota)
             )
         }
     }
