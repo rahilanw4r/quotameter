@@ -219,7 +219,9 @@ private fun AccountsContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Sync") }
+                    if (card.account.platform == Platform.CLAUDE || card.account.platform == Platform.CHATGPT) {
+                        TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Sync API") }
+                    }
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
