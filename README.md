@@ -14,12 +14,12 @@ QuotaMeter is a native Android app for tracking AI subscription usage across Cla
 
 ## Current UI
 
-The current build includes:
+The current UI build includes:
 - Overview dashboard with per-provider quota cards, remaining percentage, usage bar, and reset countdown.
-- Account management UI with provider, account label, and optional plan.
+- Account management UI with provider, account label, optional plan, editing, and confirmed removal.
 - Manual usage entry with percentage, reset duration, and quota-window selection.
-- Usage history screen showing the latest recorded values.
-- Settings screen with appearance, notifications, privacy, and connection placeholders.
+- Locally persisted usage history screen showing each saved reading and timestamp.
+- Settings screen with explicit availability and privacy disclosures for appearance, notifications, and provider connections.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
 
 The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots and usage history are stored locally in Room. Manual entries remain labelled as estimates.
