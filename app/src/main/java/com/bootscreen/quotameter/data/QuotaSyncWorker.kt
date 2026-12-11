@@ -1,0 +1,63 @@
+package com.bootscreen.quotameter.data
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.bootscreen.quotameter.core.data.local.QuotaMeterDao
+import com.bootscreen.quotameter.core.data.model.ConnectionStatus
+import com.bootscreen.quotameter.core.security.EncryptedCredentialStore
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface QuotaSyncWorkerEntryPoint {
+    fun quotaMeterDao(): QuotaMeterDao
+    fun credentialStore(): EncryptedCredentialStore
+}
+
+class QuotaSyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val dependencies = EntryPointAccessors.fromApplication(
+            applicationContext,
+            QuotaSyncWorkerEntryPoint::class.java
+        )
+        val dao = dependencies.quotaMeterDao()
+        val credentialStore = dependencies.credentialStore()
+        val accounts = dao.observeAccounts().first()
+        val client = ApiUsageClient()
+
+        for (account in accounts) {
+            val key = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
+                ?.takeIf { it.isNotBlank() } ?: continue
+            try {
+                dao.upsertAccount(account.copy(status = ConnectionStatus.SYNCING))
+                val result = client.connect(account.id, account.platform, key)
+                if (result.usageRows.isNotEmpty()) dao.insertApiUsage(result.usageRows)
+                dao.upsertAccount(
+                    account.copy(
+                        status = ConnectionStatus.CONNECTED,
+                        lastSyncAtEpochMillis = System.currentTimeMillis()
+                    )
+                )
+            } catch (error: Exception) {
+                val status = if (error is ProviderApiException && error.statusCode in setOf(401, 403)) {
+                    ConnectionStatus.NEEDS_REAUTH
+                } else {
+                    ConnectionStatus.ERROR
+                }
+                dao.upsertAccount(account.copy(status = status))
+            }
+        }
+        return Result.success()
+    }
+}
