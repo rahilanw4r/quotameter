@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.core.data.model.*
 import java.util.concurrent.TimeUnit
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 private enum class HomeTab(val label: String, val glyph: String) {
@@ -336,6 +339,12 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
                             Text("Output ${usage.outputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (usage.cachedInputTokens > 0) Text("Cached input ${usage.cachedInputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            usage.providerReportedCostMicrosUsd?.let { "Provider-reported cost · ${formatUsd(it)}" }
+                                ?: "Cost unavailable · provider did not report an amount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text("Organization API usage, not subscription quota", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
@@ -528,4 +537,10 @@ private fun countdown(seconds: Long): String {
     val hours = TimeUnit.SECONDS.toHours(seconds)
     val minutes = TimeUnit.SECONDS.toMinutes(seconds) % 60
     return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+}
+
+
+private fun formatUsd(micros: Long): String {
+    val amount = BigDecimal.valueOf(micros, 6)
+    return NumberFormat.getCurrencyInstance(Locale.US).format(amount)
 }
