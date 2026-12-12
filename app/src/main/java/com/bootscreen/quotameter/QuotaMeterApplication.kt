@@ -1,6 +1,7 @@
 package com.bootscreen.quotameter
 
 import android.app.Application
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -19,6 +20,7 @@ class QuotaMeterApplication : Application() {
             .build()
         val syncRequest = PeriodicWorkRequestBuilder<QuotaSyncWorker>(6, TimeUnit.HOURS)
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "quotameter-provider-sync",
