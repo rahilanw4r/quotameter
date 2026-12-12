@@ -25,6 +25,7 @@ The current UI build includes:
 - Saved credentials are re-verified automatically when the app opens; users can also run Verify / Sync manually.
 - WorkManager schedules network-constrained background synchronization every six hours and retries transient network/server failures with exponential backoff.
 - Optional local notifications alert when a manually entered estimate first reaches 80%; notifications are off by default and never represent provider-confirmed quota data.
+- A home-screen widget shows the most recently saved quota window, its Live / Estimated / Unavailable state, and reset time when available. It refreshes after manual usage is saved; it does not infer or fetch unsupported subscription quotas.
 - Connection cards show relative last-checked time; failed or revoked credentials are marked for reconnection.
 - Analytics requests follow provider pagination cursors rather than assuming the first response contains all rows.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
