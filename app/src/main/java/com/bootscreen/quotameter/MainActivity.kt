@@ -27,7 +27,7 @@ import com.bootscreen.quotameter.feature.dashboard.DashboardCardModel
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
 import com.bootscreen.quotameter.feature.dashboard.DashboardScreen
-import com.bootscreen.quotameter.feature.dashboard.DashboardTokenUsage
+import com.bootscreen.quotameter.feature.dashboard.aggregateApiUsage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,17 +65,9 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
     val snapshotById = remember(snapshots) { snapshots.associateBy { it.id } }
     val apiUsageByAccount = remember(apiRows) {
         val cutoff = System.currentTimeMillis() / 1000 - 31L * 24L * 60L * 60L
-        apiRows.filter { it.periodStartEpochSeconds >= cutoff }.groupBy { it.accountId }
-            .mapValues { (_, rows) ->
-                DashboardTokenUsage(
-                    inputTokens = rows.sumOf { it.inputTokens },
-                    outputTokens = rows.sumOf { it.outputTokens },
-                    cachedInputTokens = rows.sumOf { it.cachedInputTokens },
-                    requests = rows.sumOf { it.requests },
-                    periodStartEpochSeconds = rows.minOf { it.periodStartEpochSeconds },
-                    periodEndEpochSeconds = rows.maxOf { it.periodEndEpochSeconds }
-                )
-            }
+        apiRows.filter { it.periodStartEpochSeconds >= cutoff }
+            .groupBy { it.accountId }
+            .mapValues { (_, rows) -> aggregateApiUsage(rows) }
     }
     val cards = remember(accounts, windows, snapshots, apiUsageByAccount) {
         accounts.map { account ->
