@@ -78,6 +78,7 @@ fun DashboardScreen(
         when (tab) {
             HomeTab.OVERVIEW -> OverviewContent(
                 cards, now,
+                onAddAccount = { showAddAccount = true },
                 onAddUsage = { card, quota -> manualTarget = card to quota },
                 modifier = Modifier.padding(padding)
             )
@@ -146,6 +147,7 @@ fun DashboardScreen(
 private fun OverviewContent(
     cards: List<DashboardCardModel>,
     now: Long,
+    onAddAccount: () -> Unit,
     onAddUsage: (DashboardCardModel, DashboardQuota?) -> Unit,
     modifier: Modifier
 ) {
@@ -184,7 +186,14 @@ private fun OverviewContent(
                 }
             }
             if (cards.isEmpty()) {
-                item { EmptyState("No accounts yet", "Add an AI account to start tracking your usage.") }
+                item {
+                    EmptyState(
+                        title = "Start with an account",
+                        message = "Add a provider account to keep a manual estimate, or connect a supported API key for verification and eligible organization usage. Consumer subscription quotas are not currently available.",
+                        actionLabel = "Add your first account",
+                        onAction = onAddAccount
+                    )
+                }
             } else {
                 items(cards, key = { it.account.id }) { card ->
                     UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
@@ -413,12 +422,20 @@ private fun StateChip(state: DataState) {
 }
 
 @Composable
-private fun EmptyState(title: String, message: String) {
+private fun EmptyState(
+    title: String,
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("＋", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (actionLabel != null && onAction != null) {
+                Button(onClick = onAction, modifier = Modifier.fillMaxWidth()) { Text(actionLabel) }
+            }
         }
     }
 }
