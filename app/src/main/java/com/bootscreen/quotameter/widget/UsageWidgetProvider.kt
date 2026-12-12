@@ -24,29 +24,13 @@ import kotlinx.coroutines.launch
 
 class UsageWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, widgetIds: IntArray) {
-        refresh(context, widgetIds)
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_REFRESH) {
-            val pendingResult = goAsync()
-            widgetScope.launch {
-                try {
-                    val manager = AppWidgetManager.getInstance(context)
-                    val ids = manager.getAppWidgetIds(ComponentName(context, UsageWidgetProvider::class.java))
-                    updateWidgets(context, manager, ids)
-                } finally {
-                    pendingResult.finish()
-                }
-            }
-        } else {
-            super.onReceive(context, intent)
-        }
-    }
-
-    private fun refresh(context: Context, widgetIds: IntArray) {
+        val pendingResult = goAsync()
         widgetScope.launch {
-            updateWidgets(context, AppWidgetManager.getInstance(context), widgetIds)
+            try {
+                updateWidgets(context, manager, widgetIds)
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -120,13 +104,14 @@ class UsageWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_REFRESH = "com.bootscreen.quotameter.widget.REFRESH"
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun requestRefresh(context: Context) {
-            context.sendBroadcast(
-                Intent(context, UsageWidgetProvider::class.java).setAction(ACTION_REFRESH)
-            )
+            widgetScope.launch {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, UsageWidgetProvider::class.java))
+                UsageWidgetProvider().updateWidgets(context, manager, ids)
+            }
         }
     }
 }
