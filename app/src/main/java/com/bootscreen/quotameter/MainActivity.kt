@@ -221,6 +221,15 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                 }
             }
         },
+        onDisconnectAccount = { accountId ->
+            scope.launch {
+                credentialStore.remove(accountId)
+                accountById[accountId]?.let { account ->
+                    dao.upsertAccount(account.copy(status = ConnectionStatus.STALE, lastSyncAtEpochMillis = null))
+                }
+                Toast.makeText(context, "API key disconnected. Account and usage history kept.", Toast.LENGTH_LONG).show()
+            }
+        },
         onSaveManualUsage = { accountId, usedPercent, resetAt, kind ->
             val account = accountById[accountId]
             if (account != null) {
