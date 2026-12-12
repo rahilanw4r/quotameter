@@ -71,10 +71,13 @@ The project uses Gradle Kotlin DSL and Java 17. From a machine with Android SDK 
 
 ```bash
 gradle :app:assembleDebug
+gradle :app:assembleRelease
 gradle test
 ```
 
-A Gradle wrapper is not yet committed. CI will use a pinned Gradle distribution.
+The release task currently produces an unsigned APK. It is suitable for CI build validation only, not direct installation/distribution as a signed release or Play Store upload. Release signing and distribution are intentionally not configured in the repository; signing credentials must be managed outside source control. A Gradle wrapper is not yet committed. CI uses Gradle 8.11.1.
+
+GitHub Actions builds and uploads both the debug APK and unsigned release APK as separate artifacts, and runs the unit tests.
 
 ## Roadmap
 
