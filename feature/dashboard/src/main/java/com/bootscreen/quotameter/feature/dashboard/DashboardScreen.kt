@@ -38,6 +38,7 @@ fun DashboardScreen(
     onAddAccount: (Platform, String, String?, String?) -> Unit,
     onUpdateAccount: (AccountEntity, String, String?, String?) -> Unit,
     onSyncAccount: (String) -> Unit,
+    onDisconnectAccount: (String) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
     onExportUsage: () -> Unit,
@@ -89,6 +90,7 @@ fun DashboardScreen(
                 onEditAccount = { editingAccount = it.account },
                 onRemoveAccount = { accountToRemove = it },
                 onSyncAccount = onSyncAccount,
+                onDisconnectAccount = onDisconnectAccount,
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
@@ -219,6 +221,7 @@ private fun AccountsContent(
     onEditAccount: (DashboardCardModel) -> Unit,
     onRemoveAccount: (AccountEntity) -> Unit,
     onSyncAccount: (String) -> Unit,
+    onDisconnectAccount: (String) -> Unit,
     modifier: Modifier
 ) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -236,6 +239,9 @@ private fun AccountsContent(
                 UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Verify / Sync") }
+                    if (card.account.status != ConnectionStatus.STALE) {
+                        TextButton(onClick = { onDisconnectAccount(card.account.id) }) { Text("Disconnect key") }
+                    }
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
