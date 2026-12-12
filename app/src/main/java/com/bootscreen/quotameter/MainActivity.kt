@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
@@ -16,7 +17,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +94,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
     val apiRows by dao.observeAllApiUsage().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val apiUsageClient = remember { ApiUsageClient() }
-    val notificationPreferences = remember { context.getSharedPreferences("notification_preferences", MODE_PRIVATE) }
+    val notificationPreferences = remember { context.getSharedPreferences("notification_preferences", Context.MODE_PRIVATE) }
     var notificationsEnabled by remember { mutableStateOf(notificationPreferences.getBoolean("usage_estimate_alerts", false)) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsEnabled = granted
@@ -305,4 +305,28 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             (context as? MainActivity)?.exportUsageCsv(csv)
         }
     )
+}
+
+
+private fun postUsageEstimateNotification(context: Context, accountLabel: String, windowName: String) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val channelId = "usage_estimate_alerts"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+            NotificationChannel(channelId, "Usage estimate alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Alerts when a saved manual usage estimate first reaches 80%."
+            }
+        )
+    }
+    val notification = Notification.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Usage estimate reached 80%")
+        .setContentText("$" + "accountLabel · " + "$" + "{windowName.lowercase().replace('_', ' ')}. This is a manually entered estimate.")
+        .setAutoCancel(true)
+        .build()
+    manager.notify("$" + "accountLabel:$" + "windowName".hashCode(), notification)
 }
