@@ -7,8 +7,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -134,38 +132,7 @@ class ApiUsageClient {
         try {
             do {
                 val json = request(base + (page?.let { "&page=${encode(it)}" } ?: ""), headers)
-                val data = json.optJSONArray("data")
-                if (data != null) for (i in 0 until data.length()) {
-                    val bucket = data.optJSONObject(i) ?: continue
-                    val bucketStart = bucket.optLong("start_time")
-                    if (bucketStart <= 0L) continue
-                    val results = bucket.optJSONArray("results") ?: continue
-                    var total = BigDecimal.ZERO
-                    var completeUsdBucket = true
-                    for (j in 0 until results.length()) {
-                        val amount = results.optJSONObject(j)?.optJSONObject("amount")
-                        val currency = amount?.optString("currency")
-                        val value = amount?.optString("value")
-                        if (!currency.equals("usd", ignoreCase = true) || value.isNullOrBlank() || value == "null") {
-                            completeUsdBucket = false
-                            break
-                        }
-                        val parsed = runCatching { BigDecimal(value) }.getOrNull()
-                        if (parsed == null || parsed.signum() < 0) {
-                            completeUsdBucket = false
-                            break
-                        }
-                        total = total.add(parsed)
-                    }
-                    if (completeUsdBucket) {
-                        val micros = runCatching {
-                            total.multiply(BigDecimal("1000000"))
-                                .setScale(0, RoundingMode.HALF_UP)
-                                .longValueExact()
-                        }.getOrNull()
-                        if (micros != null) costs[bucketStart] = micros
-                    }
-                }
+                costs.putAll(OpenAiCostParser.parsePage(json))
                 page = json.optString("next_page").takeIf {
                     json.optBoolean("has_more") && it.isNotBlank() && it != "null"
                 }
