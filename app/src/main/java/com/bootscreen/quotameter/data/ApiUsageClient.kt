@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -105,15 +107,75 @@ class ApiUsageClient {
             pageCount++
         } while (page != null && pageCount < MAX_PAGES)
 
+        val costsByStart = fetchOpenAiCosts(key, start, end)
         val fetchedAt = System.currentTimeMillis()
         return buckets.values.sortedBy { it.start }.map { bucket ->
             ApiUsageEntity(
                 id = "$accountId:openai:${bucket.start}", accountId = accountId,
                 periodStartEpochSeconds = bucket.start, periodEndEpochSeconds = bucket.end,
                 inputTokens = bucket.input, outputTokens = bucket.output, cachedInputTokens = bucket.cached,
-                requests = bucket.requests, costMicrosUsd = null, model = null, fetchedAtEpochMillis = fetchedAt
+                requests = bucket.requests, costMicrosUsd = costsByStart[bucket.start], model = null,
+                fetchedAtEpochMillis = fetchedAt
             )
         }
+    }
+
+    /**
+     * Reads the official organization costs endpoint. Values are accepted only when
+     * every result in a bucket is denominated in USD; no price estimates are used.
+     * Missing permissions or an unavailable endpoint leave cost explicitly unavailable.
+     */
+    private fun fetchOpenAiCosts(key: String, start: Long, end: Long): Map<Long, Long> {
+        val base = "https://api.openai.com/v1/organization/costs?start_time=$start&end_time=$end&bucket_width=1d&limit=31"
+        val headers = mapOf("Authorization" to "Bearer $key", "Content-Type" to "application/json")
+        val costs = linkedMapOf<Long, Long>()
+        var page: String? = null
+        var pageCount = 0
+        try {
+            do {
+                val json = request(base + (page?.let { "&page=${encode(it)}" } ?: ""), headers)
+                val data = json.optJSONArray("data")
+                if (data != null) for (i in 0 until data.length()) {
+                    val bucket = data.optJSONObject(i) ?: continue
+                    val bucketStart = bucket.optLong("start_time")
+                    if (bucketStart <= 0L) continue
+                    val results = bucket.optJSONArray("results") ?: continue
+                    var total = BigDecimal.ZERO
+                    var completeUsdBucket = true
+                    for (j in 0 until results.length()) {
+                        val amount = results.optJSONObject(j)?.optJSONObject("amount")
+                        val currency = amount?.optString("currency")
+                        val value = amount?.optString("value")
+                        if (!currency.equals("usd", ignoreCase = true) || value.isNullOrBlank() || value == "null") {
+                            completeUsdBucket = false
+                            break
+                        }
+                        val parsed = runCatching { BigDecimal(value) }.getOrNull()
+                        if (parsed == null || parsed.signum() < 0) {
+                            completeUsdBucket = false
+                            break
+                        }
+                        total = total.add(parsed)
+                    }
+                    if (completeUsdBucket) {
+                        val micros = runCatching {
+                            total.multiply(BigDecimal("1000000"))
+                                .setScale(0, RoundingMode.HALF_UP)
+                                .longValueExact()
+                        }.getOrNull()
+                        if (micros != null) costs[bucketStart] = micros
+                    }
+                }
+                page = json.optString("next_page").takeIf {
+                    json.optBoolean("has_more") && it.isNotBlank() && it != "null"
+                }
+                pageCount++
+            } while (page != null && pageCount < MAX_PAGES)
+        } catch (error: ProviderApiException) {
+            if (error.statusCode !in setOf(400, 403, 404)) throw error
+            return emptyMap()
+        }
+        return costs
     }
 
     private fun fetchClaudeUsage(accountId: String, key: String, days: Int): List<ApiUsageEntity> {
