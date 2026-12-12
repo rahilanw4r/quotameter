@@ -10,6 +10,8 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -34,6 +36,7 @@ class QuotaSyncWorker(
         val credentialStore = dependencies.credentialStore()
         val accounts = dao.observeAccounts().first()
         val client = ApiUsageClient()
+        var retryRequired = false
 
         for (account in accounts) {
             val key = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
@@ -48,7 +51,10 @@ class QuotaSyncWorker(
                         lastSyncAtEpochMillis = System.currentTimeMillis()
                     )
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
+                if (shouldRetrySync(error)) retryRequired = true
                 val status = if (error is ProviderApiException && error.statusCode in setOf(401, 403)) {
                     ConnectionStatus.NEEDS_REAUTH
                 } else {
@@ -57,6 +63,12 @@ class QuotaSyncWorker(
                 dao.upsertAccount(account.copy(status = status))
             }
         }
-        return Result.success()
+        return if (retryRequired) Result.retry() else Result.success()
     }
+}
+
+internal fun shouldRetrySync(error: Throwable): Boolean = when (error) {
+    is IOException -> true
+    is ProviderApiException -> error.statusCode in setOf(408, 425, 429) || error.statusCode in 500..599
+    else -> false
 }
