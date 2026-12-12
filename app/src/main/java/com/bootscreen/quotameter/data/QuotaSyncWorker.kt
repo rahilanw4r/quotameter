@@ -39,9 +39,9 @@ class QuotaSyncWorker(
         var retryRequired = false
 
         for (account in accounts) {
-            val key = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
-                ?.takeIf { it.isNotBlank() } ?: continue
             try {
+                val key = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
+                    ?.takeIf { it.isNotBlank() } ?: continue
                 dao.upsertAccount(account.copy(status = ConnectionStatus.SYNCING))
                 val result = client.connect(account.id, account.platform, key)
                 if (result.usageRows.isNotEmpty()) dao.insertApiUsage(result.usageRows)
