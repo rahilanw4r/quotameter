@@ -38,6 +38,7 @@ import com.bootscreen.quotameter.data.ApiUsageClient
 import com.bootscreen.quotameter.data.ProviderApiException
 import com.bootscreen.quotameter.data.UsageCsvExporter
 import com.bootscreen.quotameter.data.shouldNotifyUsageEstimate
+import com.bootscreen.quotameter.widget.UsageWidgetProvider
 import com.bootscreen.quotameter.feature.dashboard.DashboardCardModel
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
@@ -288,6 +289,7 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                     )
                     dao.saveUsageSnapshot(snapshot, listOf(window))
                     dao.upsertAccount(account)
+                    UsageWidgetProvider.requestRefresh(context)
                     if (notificationsEnabled && shouldNotifyUsageEstimate(previousUsage, usedPercent)) {
                         postUsageEstimateNotification(context, account.label, kind.name)
                     }
