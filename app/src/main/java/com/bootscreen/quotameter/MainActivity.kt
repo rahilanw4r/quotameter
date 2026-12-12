@@ -327,8 +327,8 @@ private fun postUsageEstimateNotification(context: Context, accountLabel: String
     val notification = Notification.Builder(context, channelId)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Usage estimate reached 80%")
-        .setContentText("\$accountLabel · \${windowName.lowercase().replace('_', ' ')}. This is a manually entered estimate.")
+        .setContentText("$accountLabel · ${windowName.lowercase().replace('_', ' ')}. This is a manually entered estimate.")
         .setAutoCancel(true)
         .build()
-    manager.notify("\$accountLabel:\$windowName".hashCode(), notification)
+    manager.notify("$accountLabel:$windowName".hashCode(), notification)
 }
