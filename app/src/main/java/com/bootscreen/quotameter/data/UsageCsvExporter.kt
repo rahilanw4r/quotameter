@@ -35,7 +35,9 @@ internal object UsageCsvExporter {
                 timestampFormat.format(Date(row.periodEndEpochSeconds * 1000)),
                 "", row.inputTokens.toString(), row.outputTokens.toString(),
                 row.cachedInputTokens.toString(), row.requests.toString(),
-                row.costMicrosUsd?.let { java.math.BigDecimal.valueOf(it, 6).toPlainString() }.orEmpty()
+                row.costMicrosUsd?.let {
+                    java.math.BigDecimal.valueOf(it, 6).stripTrailingZeros().toPlainString()
+                }.orEmpty()
             ).csvRow()
         }
         return lines.joinToString("\n", postfix = "\n")
