@@ -16,6 +16,7 @@ import com.bootscreen.quotameter.core.data.model.WindowKind
 import dagger.hilt.android.EntryPointAccessors
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,10 @@ class UsageWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 updateWidgets(context, manager, widgetIds)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                showUnavailable(context, manager, widgetIds)
             } finally {
                 pendingResult.finish()
             }
@@ -103,6 +108,26 @@ class UsageWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private fun showUnavailable(context: Context, manager: AppWidgetManager, widgetIds: IntArray) {
+        widgetIds.forEach { widgetId ->
+            val views = RemoteViews(context.packageName, R.layout.widget_usage)
+            views.setTextViewText(R.id.widget_account, "Usage temporarily unavailable")
+            views.setTextViewText(R.id.widget_usage, "—")
+            views.setTextViewText(R.id.widget_state, "Open QuotaMeter to refresh.")
+            views.setViewVisibility(R.id.widget_progress, android.view.View.GONE)
+            val openApp = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_title, openApp)
+            views.setOnClickPendingIntent(R.id.widget_account, openApp)
+            views.setOnClickPendingIntent(R.id.widget_usage, openApp)
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
     companion object {
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -110,7 +135,13 @@ class UsageWidgetProvider : AppWidgetProvider() {
             widgetScope.launch {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, UsageWidgetProvider::class.java))
-                UsageWidgetProvider().updateWidgets(context, manager, ids)
+                try {
+                    UsageWidgetProvider().updateWidgets(context, manager, ids)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    UsageWidgetProvider().showUnavailable(context, manager, ids)
+                }
             }
         }
     }
