@@ -2,6 +2,7 @@ package com.bootscreen.quotameter.feature.dashboard
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -261,6 +262,7 @@ private fun HistoryContent(history: List<DashboardHistoryItem>, modifier: Modifi
         if (history.isEmpty()) {
             item { EmptyState("No usage recorded", "Add a manual usage reading to start building your history.") }
         } else {
+            item { HistoryTrendChart(history) }
             items(history, key = { "history-${it.takenAtEpochMillis}-${it.account.id}-${it.kind.name}" }) { item ->
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -273,6 +275,74 @@ private fun HistoryContent(history: List<DashboardHistoryItem>, modifier: Modifi
                             Text(item.usedPercent?.let { "${it}% used" } ?: "—", fontWeight = FontWeight.Bold)
                             Text(stateLabel(item.dataState), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryTrendChart(history: List<DashboardHistoryItem>) {
+    val series = history
+        .filter { it.usedPercent != null }
+        .groupBy { it.account.id to it.kind }
+        .mapNotNull { (_, entries) ->
+            val ordered = entries.sortedBy { it.takenAtEpochMillis }
+            if (ordered.size < 2) null else ordered
+        }
+        .take(4)
+    if (series.isEmpty()) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Usage trends", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Recorded readings only. Estimates and provider readings retain their original labels.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        series.forEach { entries ->
+            val first = entries.first()
+            val latest = entries.last()
+            val values = entries.mapNotNull { it.usedPercent }
+            val lineColor = MaterialTheme.colorScheme.primary
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            "${first.account.label} · ${first.kind.label()}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${first.takenAtEpochMillis.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }} – ${latest.takenAtEpochMillis.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Canvas(Modifier.fillMaxWidth().height(76.dp)) {
+                        val values = entries.mapNotNull { it.usedPercent }
+                        if (values.isNotEmpty()) {
+                            val xStep = if (values.size > 1) size.width / (values.size - 1) else 0f
+                            val points = values.mapIndexed { index, value ->
+                                androidx.compose.ui.geometry.Offset(
+                                    x = index * xStep,
+                                    y = size.height - (value.coerceIn(0, 100) / 100f * size.height)
+                                )
+                            }
+                            for (index in 0 until points.lastIndex) {
+                                drawLine(lineColor, points[index], points[index + 1], strokeWidth = 4f)
+                            }
+                            points.forEach { point -> drawCircle(lineColor, radius = 4f, center = point) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("First: ${values.first()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Latest: ${values.last()}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text("${values.size} readings", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
