@@ -9,9 +9,10 @@ import androidx.room.TypeConverters
         AccountEntity::class,
         UsageWindowEntity::class,
         UsageSnapshotEntity::class,
-        QuotaEventEntity::class
+        QuotaEventEntity::class,
+        ApiUsageEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(QuotaMeterConverters::class)
