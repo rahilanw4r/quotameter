@@ -35,6 +35,8 @@ jobs:
         run: gradle :app:assembleDebug
       - name: Build unsigned release APK
         run: gradle :app:assembleRelease
+      - name: Run Android lint
+        run: gradle :app:lintDebug
       - name: Run unit tests
         run: gradle test
       - name: Upload debug APK
