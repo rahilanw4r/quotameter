@@ -19,7 +19,7 @@ internal object UsageCsvExporter {
             "recorded_at_utc", "period_start_utc", "period_end_utc", "used_percent",
             "input_tokens", "output_tokens", "cached_input_tokens", "requests", "cost_usd"
         )
-        val lines = mutableListOf(header.joinToString(","))
+        val lines = mutableListOf(header.csvRow())
         history.forEach { item ->
             lines += listOf(
                 "quota", item.account.label, item.account.platform.name, item.kind.name,
