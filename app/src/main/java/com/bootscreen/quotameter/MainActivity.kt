@@ -45,6 +45,7 @@ import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
 import com.bootscreen.quotameter.feature.dashboard.DashboardScreen
 import com.bootscreen.quotameter.feature.dashboard.aggregateApiUsage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -176,6 +177,8 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             if (result.usageRows.isNotEmpty()) dao.insertApiUsage(result.usageRows)
             dao.upsertAccount(account.copy(status = ConnectionStatus.CONNECTED, lastSyncAtEpochMillis = System.currentTimeMillis()))
             Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             val status = if (error is ProviderApiException && error.statusCode in setOf(401, 403)) {
                 ConnectionStatus.NEEDS_REAUTH
@@ -214,7 +217,9 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                     try {
                         withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey) }
                         syncAccount(account, apiKey)
-                    } catch (error: Exception) {
+                    } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
                         dao.upsertAccount(account.copy(status = ConnectionStatus.ERROR))
                         Toast.makeText(context, "Could not securely save credential: ${error.message.orEmpty().take(120)}", Toast.LENGTH_LONG).show()
                     }
@@ -235,7 +240,9 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                     try {
                         withContext(Dispatchers.IO) { credentialStore.put(account.id, apiKey!!) }
                         syncAccount(updated, apiKey!!)
-                    } catch (error: Exception) {
+                    } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
                         dao.upsertAccount(updated.copy(status = ConnectionStatus.ERROR))
                         Toast.makeText(context, "Could not securely save credential: ${error.message.orEmpty().take(120)}", Toast.LENGTH_LONG).show()
                     }
