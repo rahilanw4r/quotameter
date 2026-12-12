@@ -1,8 +1,10 @@
 package com.bootscreen.quotameter
 
 import android.os.Bundle
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +25,7 @@ import com.bootscreen.quotameter.core.designsystem.QuotaMeterTheme
 import com.bootscreen.quotameter.core.security.EncryptedCredentialStore
 import com.bootscreen.quotameter.data.ApiUsageClient
 import com.bootscreen.quotameter.data.ProviderApiException
+import com.bootscreen.quotameter.data.UsageCsvExporter
 import com.bootscreen.quotameter.feature.dashboard.DashboardCardModel
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import com.bootscreen.quotameter.feature.dashboard.DashboardQuota
@@ -40,6 +43,26 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var quotaMeterDao: QuotaMeterDao
     @Inject lateinit var credentialStore: EncryptedCredentialStore
+    private var pendingCsvExport: String? = null
+    private val exportCsvLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        val csv = pendingCsvExport
+        pendingCsvExport = null
+        if (uri != null && csv != null) {
+            runCatching {
+                contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+                    ?: error("Could not open the selected file.")
+            }.onSuccess {
+                Toast.makeText(this, "Usage CSV exported.", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                Toast.makeText(this, "Export failed: ${error.message.orEmpty().take(120)}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun exportUsageCsv(csv: String) {
+        pendingCsvExport = csv
+        exportCsvLauncher.launch("quotameter-usage.csv")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -230,6 +253,10 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                 dao.deleteApiUsageForAccount(accountId)
                 withContext(Dispatchers.IO) { credentialStore.remove(accountId) }
             }
+        },
+        onExportUsage = {
+            val csv = UsageCsvExporter.export(history, apiRows, accountById)
+            (context as? MainActivity)?.exportUsageCsv(csv)
         }
     )
 }
