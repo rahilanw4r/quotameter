@@ -40,6 +40,7 @@ fun DashboardScreen(
     onSyncAccount: (String) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
+    onExportUsage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var tab by remember { mutableStateOf(HomeTab.OVERVIEW) }
@@ -90,7 +91,7 @@ fun DashboardScreen(
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
-            HomeTab.SETTINGS -> SettingsContent(modifier = Modifier.padding(padding))
+            HomeTab.SETTINGS -> SettingsContent(onExportUsage, modifier = Modifier.padding(padding))
         }
     }
 
@@ -265,7 +266,7 @@ private fun HistoryContent(history: List<DashboardHistoryItem>, modifier: Modifi
 }
 
 @Composable
-private fun SettingsContent(modifier: Modifier) {
+private fun SettingsContent(onExportUsage: () -> Unit, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("PREFERENCES", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -274,6 +275,15 @@ private fun SettingsContent(modifier: Modifier) {
         }
         item { SettingRow("Appearance", "Follows your device theme") }
         item { SettingRow("Notifications", "Usage alerts will be configurable here") }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Export usage data", fontWeight = FontWeight.SemiBold)
+                    Text("Save quota history and provider-reported API usage as a CSV file. Missing costs remain blank; no estimates are added.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = onExportUsage, modifier = Modifier.fillMaxWidth()) { Text("Export CSV") }
+                }
+            }
+        }
         item { SettingRow("Data & privacy", "Usage data stays on this device") }
         item { SettingRow("Provider connections", "API-key verification for Claude, OpenAI, Codex API access and Gemini API; subscription quota access is not publicly exposed") }
         item {
