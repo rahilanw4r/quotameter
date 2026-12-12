@@ -1,10 +1,17 @@
 package com.bootscreen.quotameter
 
 import android.os.Bundle
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,7 +19,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.core.data.local.QuotaMeterDao
 import com.bootscreen.quotameter.core.data.local.UsageSnapshotEntity
@@ -83,6 +94,25 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
     val apiRows by dao.observeAllApiUsage().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val apiUsageClient = remember { ApiUsageClient() }
+    val notificationPreferences = remember { context.getSharedPreferences("notification_preferences", MODE_PRIVATE) }
+    var notificationsEnabled by remember { mutableStateOf(notificationPreferences.getBoolean("usage_estimate_alerts", false)) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsEnabled = granted
+        notificationPreferences.edit().putBoolean("usage_estimate_alerts", granted).apply()
+    }
+    val updateNotificationsEnabled: (Boolean) -> Unit = { enabled ->
+        if (!enabled) {
+            notificationsEnabled = false
+            notificationPreferences.edit().putBoolean("usage_estimate_alerts", false).apply()
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationsEnabled = true
+            notificationPreferences.edit().putBoolean("usage_estimate_alerts", true).apply()
+        }
+    }
 
     val accountById = remember(accounts) { accounts.associateBy { it.id } }
     val snapshotById = remember(snapshots) { snapshots.associateBy { it.id } }
@@ -234,6 +264,10 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
             val account = accountById[accountId]
             if (account != null) {
                 scope.launch {
+                    val previousUsage = windows
+                        .filter { it.accountId == accountId && it.kind == kind }
+                        .maxByOrNull { snapshotById[it.snapshotId]?.takenAtEpochMillis ?: 0L }
+                        ?.usedPercent
                     val now = System.currentTimeMillis()
                     val snapshotId = UUID.randomUUID().toString()
                     val snapshot = UsageSnapshotEntity(
@@ -253,6 +287,9 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
                     )
                     dao.saveUsageSnapshot(snapshot, listOf(window))
                     dao.upsertAccount(account)
+                    if (notificationsEnabled && usedPercent >= 80 && (previousUsage == null || previousUsage < 80)) {
+                        postUsageEstimateNotification(context, account.label, kind.name)
+                    }
                 }
             }
         },
