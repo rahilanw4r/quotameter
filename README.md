@@ -19,11 +19,12 @@ The current UI build includes:
 - Account management UI with provider, account label, optional plan, editing, and confirmed removal.
 - Manual usage entry with percentage, reset duration, and quota-window selection.
 - Locally persisted usage history screen showing each saved reading and timestamp.
-- Settings screen with explicit availability and privacy disclosures for appearance, notifications, and provider connections.
+- Settings screen with explicit availability and privacy disclosures, CSV export, and opt-in usage-estimate alerts. Alerts request Android notification permission and fire when a saved manual estimate first crosses 80%; they are clearly labelled estimates, not live provider warnings.
 - Provider API-key verification for Claude, OpenAI, Codex API-key access and Gemini API access.
 - Optional Anthropic/OpenAI organization Admin API authentication and provider-reported daily token usage.
 - Saved credentials are re-verified automatically when the app opens; users can also run Verify / Sync manually.
-- WorkManager schedules network-constrained background synchronization every six hours.
+- WorkManager schedules network-constrained background synchronization every six hours and retries transient network/server failures with exponential backoff.
+- Optional local notifications alert when a manually entered estimate first reaches 80%; notifications are off by default and never represent provider-confirmed quota data.
 - Connection cards show relative last-checked time; failed or revoked credentials are marked for reconnection.
 - Analytics requests follow provider pagination cursors rather than assuming the first response contains all rows.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
