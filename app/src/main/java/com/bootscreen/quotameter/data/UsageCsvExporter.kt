@@ -1,6 +1,7 @@
 package com.bootscreen.quotameter.data
 
 import com.bootscreen.quotameter.core.data.local.ApiUsageEntity
+import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.feature.dashboard.DashboardHistoryItem
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -12,7 +13,7 @@ internal object UsageCsvExporter {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
 
-    fun export(history: List<DashboardHistoryItem>, apiRows: List<ApiUsageEntity>): String {
+    fun export(history: List<DashboardHistoryItem>, apiRows: List<ApiUsageEntity>, accounts: Map<String, AccountEntity>): String {
         val header = listOf(
             "record_type", "account_label", "provider", "window", "data_state",
             "recorded_at_utc", "period_start_utc", "period_end_utc", "used_percent",
@@ -28,7 +29,7 @@ internal object UsageCsvExporter {
         }
         apiRows.forEach { row ->
             lines += listOf(
-                "api_usage", row.accountId, "", "daily", "PROVIDER_REPORTED",
+                "api_usage", accounts[row.accountId]?.label ?: row.accountId, accounts[row.accountId]?.platform?.name.orEmpty(), "daily", "PROVIDER_REPORTED",
                 timestampFormat.format(Date(row.fetchedAtEpochMillis)),
                 timestampFormat.format(Date(row.periodStartEpochSeconds * 1000)),
                 timestampFormat.format(Date(row.periodEndEpochSeconds * 1000)),
