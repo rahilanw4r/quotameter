@@ -43,6 +43,8 @@ fun DashboardScreen(
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
     onExportUsage: () -> Unit,
+    notificationsEnabled: Boolean,
+    onNotificationsEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var tab by remember { mutableStateOf(HomeTab.OVERVIEW) }
@@ -95,7 +97,7 @@ fun DashboardScreen(
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
-            HomeTab.SETTINGS -> SettingsContent(onExportUsage, modifier = Modifier.padding(padding))
+            HomeTab.SETTINGS -> SettingsContent(onExportUsage, notificationsEnabled, onNotificationsEnabledChange, modifier = Modifier.padding(padding))
         }
     }
 
@@ -351,7 +353,7 @@ private fun HistoryTrendChart(history: List<DashboardHistoryItem>) {
 }
 
 @Composable
-private fun SettingsContent(onExportUsage: () -> Unit, modifier: Modifier) {
+private fun SettingsContent(onExportUsage: () -> Unit, notificationsEnabled: Boolean, onNotificationsEnabledChange: (Boolean) -> Unit, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("PREFERENCES", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -359,7 +361,17 @@ private fun SettingsContent(onExportUsage: () -> Unit, modifier: Modifier) {
             Text("Control how QuotaMeter behaves.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { SettingRow("Appearance", "Follows your device theme") }
-        item { SettingRow("Notifications", "Usage alerts will be configurable here") }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Usage estimate alerts", fontWeight = FontWeight.SemiBold)
+                        Text("Notify once when a saved manual estimate first reaches 80%. These are estimates, not live provider alerts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = notificationsEnabled, onCheckedChange = onNotificationsEnabledChange)
+                }
+            }
+        }
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
