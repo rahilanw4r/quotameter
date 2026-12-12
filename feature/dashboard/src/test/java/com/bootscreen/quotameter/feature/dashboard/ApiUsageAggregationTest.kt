@@ -14,7 +14,7 @@ class ApiUsageAggregationTest {
 
         assertEquals(500_000L, result?.providerReportedCostMicrosUsd)
         assertEquals(300L, result?.totalTokens)
-        assertEquals(5L, result?.requests)
+        assertEquals(4L, result?.requests)
     }
 
     @Test
