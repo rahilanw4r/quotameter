@@ -20,18 +20,34 @@ The current UI build includes:
 - Manual usage entry with percentage, reset duration, and quota-window selection.
 - Locally persisted usage history screen showing each saved reading and timestamp.
 - Settings screen with explicit availability and privacy disclosures for appearance, notifications, and provider connections.
+- Provider API-key verification for Claude, OpenAI, Codex API-key access and Gemini API access.
+- Optional Anthropic/OpenAI organization Admin API authentication and provider-reported daily token usage.
+- Saved credentials are re-verified automatically when the app opens; users can also run Verify / Sync manually.
+- WorkManager schedules network-constrained background synchronization every six hours.
+- Connection cards show relative last-checked time; failed or revoked credentials are marked for reconnection.
+- Analytics requests follow provider pagination cursors rather than assuming the first response contains all rows.
 - Bottom navigation, Material 3 light/dark system theme, and responsive Compose layouts.
 
-The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots and usage history are stored locally in Room. Manual entries remain labelled as estimates.
+The app starts with an honest empty state. Added accounts begin unavailable until a value is entered. Accounts, manual usage snapshots, provider-reported API token records and usage history are stored locally in Room. Manual entries remain labelled as estimates.
+
+### Authenticated API usage (Milestone 4)
+
+The app accepts provider API keys for Claude, OpenAI, Codex API-key mode and Gemini API access. Codex credentials are verified separately and are not incorrectly presented as OpenAI organization usage. It validates standard API keys against each provider's documented models endpoint. Anthropic organization Admin/Analytics keys and OpenAI organization Admin keys can additionally read official organization-level API token usage. Standard API keys are verified as connected but do not expose organization analytics. Credentials are encrypted at rest with AES-GCM using a key held by Android Keystore; they are not written to Room. Saved credentials are re-verified on app launch and through the Verify / Sync action. API usage is stored locally and displayed separately from manual subscription quota estimates.
+
+This is not a consumer subscription-quota integration. Anthropic API analytics requires an eligible Claude Console/Enterprise organization credential; an individual claude.ai Pro/Max account cannot use the Console Admin API. OpenAI organization usage requires an Admin API key. These credentials can have broad organization privileges. Storing them on a phone reduces casual exposure but cannot protect them from a compromised/rooted device or a malicious build. For a public multi-user release, move privileged credentials to a backend using scoped short-lived authorization rather than collecting Admin API keys in the app.
+
+Important distinction: this is API-key authentication, not OAuth sign-in to a consumer account. ChatGPT Plus/Pro, Codex subscription entitlements, Claude.ai Pro/Max, and Antigravity personal-plan quota are not available through the documented public API-key endpoints used here. A Gemini API key verifies Google AI Studio / Gemini Developer API access; it does not sign in to Antigravity. A Codex API key uses pay-as-you-go OpenAI Platform billing, not included ChatGPT plan credits. Do not treat API token totals as subscription-plan quota.
 
 ## Provider integration status
 
 | Provider | Current state | Next requirement |
 |---|---|---|
-| Claude | Adapter scaffold only; no authentication or live request | Written provider authorization and documented permitted usage access |
-| ChatGPT | Safe unavailable adapter scaffold; manual estimate UI | Officially supported usage-data authorization/source |
-| Codex | Shares the ChatGPT provider module; manual estimate UI | Officially supported usage-data authorization/source |
-| Antigravity | Manual estimate UI | Approved companion or documented integration path |
+| Claude.ai Pro/Max | Consumer sign-in/quota unavailable; standard Anthropic API key verifies API access | Official consumer quota authorization/data source |
+| Claude API | Anthropic API key verifies; Admin/Analytics key reads daily org token analytics | Eligible Claude Console/Enterprise Admin/Analytics credential |
+| ChatGPT subscription | Consumer sign-in/quota unavailable; standard OpenAI API key verifies API access | Official consumer quota authorization/data source |
+| OpenAI API | Standard API key verifies; Admin API key reads daily org token usage | Organization Admin API key with usage access |
+| Codex subscription | OpenAI API key can verify API-key mode only; no Codex subscription sign-in or quota data | Official Codex subscription usage authorization |
+| Antigravity plan | Gemini Developer API key verifies separately; no Antigravity plan quota | Documented external quota API / approved integration path |
 
 QuotaMeter does not use private ChatGPT endpoints, browser cookies, session-token extraction, or credential-store scraping. Sign-in/identity authorization alone is not treated as permission to read subscription quota telemetry. Anthropic Claude.ai credentials and sessions are not collected or proxied by this app.
 
@@ -60,11 +76,11 @@ A Gradle wrapper is not yet committed. CI will use a pinned Gradle distribution.
 
 ## Roadmap
 
-1. Complete and validate the app UI and local Room persistence.
-2. Add account editing, export, onboarding and per-provider disclosures.
-3. Add authorized provider integrations only after approvals are obtained.
-4. Add background sync, notifications, history charts, widgets and release hardening.
+1. Validate provider key verification and organization analytics with real eligible credentials.
+2. Add provider cost analytics, export, onboarding and connection management.
+3. Investigate official subscription quota sources for Claude.ai, ChatGPT, Codex and Antigravity; do not use private endpoints or reuse another product's OAuth client.
+4. Add periodic background sync, notifications, history charts, widgets and release hardening.
 
 ## Privacy
 
-The current UI-only/manual-entry build makes no provider usage requests and does not require provider credentials. Do not add analytics or send account/usage data to a QuotaMeter-operated server.
+API usage sync sends read-only requests directly to official Anthropic/OpenAI organization analytics endpoints when the user supplies an eligible Admin/Analytics key. Credentials and usage history remain on-device. Manual-only accounts make no provider requests. Do not add analytics or send account/usage data to a QuotaMeter-operated server.

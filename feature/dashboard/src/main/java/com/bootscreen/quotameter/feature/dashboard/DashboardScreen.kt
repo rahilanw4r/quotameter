@@ -1,11 +1,14 @@
 package com.bootscreen.quotameter.feature.dashboard
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bootscreen.quotameter.core.data.local.AccountEntity
 import com.bootscreen.quotameter.core.data.model.*
@@ -28,8 +32,9 @@ private enum class HomeTab(val label: String, val glyph: String) {
 fun DashboardScreen(
     cards: List<DashboardCardModel>,
     history: List<DashboardHistoryItem>,
-    onAddAccount: (Platform, String, String?) -> Unit,
-    onUpdateAccount: (AccountEntity, String, String?) -> Unit,
+    onAddAccount: (Platform, String, String?, String?) -> Unit,
+    onUpdateAccount: (AccountEntity, String, String?, String?) -> Unit,
+    onSyncAccount: (String) -> Unit,
     onSaveManualUsage: (String, Int, Long, WindowKind) -> Unit,
     onRemoveAccount: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -78,6 +83,7 @@ fun DashboardScreen(
                 onAddUsage = { card, quota -> manualTarget = card to quota },
                 onEditAccount = { editingAccount = it.account },
                 onRemoveAccount = { accountToRemove = it },
+                onSyncAccount = onSyncAccount,
                 modifier = Modifier.padding(padding)
             )
             HomeTab.HISTORY -> HistoryContent(history, modifier = Modifier.padding(padding))
@@ -88,8 +94,8 @@ fun DashboardScreen(
     if (showAddAccount) {
         AddAccountDialog(
             onDismiss = { showAddAccount = false },
-            onSave = { platform, label, plan ->
-                onAddAccount(platform, label, plan)
+            onSave = { platform, label, plan, apiKey ->
+                onAddAccount(platform, label, plan, apiKey)
                 showAddAccount = false
             }
         )
@@ -98,8 +104,8 @@ fun DashboardScreen(
         AddAccountDialog(
             existingAccount = account,
             onDismiss = { editingAccount = null },
-            onSave = { _, label, plan ->
-                onUpdateAccount(account, label, plan)
+            onSave = { _, label, plan, apiKey ->
+                onUpdateAccount(account, label, plan, apiKey)
                 editingAccount = null
             }
         )
@@ -142,7 +148,7 @@ private fun OverviewContent(
     val allQuotas = cards.flatMap { listOf(it.quota) + it.additionalQuotas }
     val used = allQuotas.mapNotNull { it.usedPercent }
     val nearLimit = used.count { it >= 80 }
-    val liveCount = allQuotas.count { it.dataState == DataState.LIVE }
+    val connectedCount = cards.count { it.account.status == ConnectionStatus.CONNECTED }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 100.dp),
@@ -164,13 +170,13 @@ private fun OverviewContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard("ACCOUNTS", cards.size.toString(), Modifier.weight(1f))
                     MetricCard("NEAR LIMIT", nearLimit.toString(), Modifier.weight(1f))
-                    MetricCard("LIVE", liveCount.toString(), Modifier.weight(1f))
+                    MetricCard("CONNECTED", connectedCount.toString(), Modifier.weight(1f))
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Usage overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("MANUAL TRACKING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("MANUAL + API USAGE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (cards.isEmpty()) {
@@ -184,7 +190,7 @@ private fun OverviewContent(
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Data transparency", fontWeight = FontWeight.SemiBold)
-                        Text("Manual entries are estimates. Live status will appear only after an approved provider connection is configured.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Add a provider API key to verify a real API account. Anthropic/OpenAI Admin keys can also report organization token usage. Consumer plan quotas (Claude Pro, ChatGPT Plus/Pro, Codex and Antigravity) are not exposed through these API credentials.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -199,6 +205,7 @@ private fun AccountsContent(
     onAddUsage: (DashboardCardModel, DashboardQuota?) -> Unit,
     onEditAccount: (DashboardCardModel) -> Unit,
     onRemoveAccount: (AccountEntity) -> Unit,
+    onSyncAccount: (String) -> Unit,
     modifier: Modifier
 ) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 100.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -215,6 +222,7 @@ private fun AccountsContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UsageCard(card, now, onAddUsage = { quota -> onAddUsage(card, quota) })
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onSyncAccount(card.account.id) }) { Text("Verify / Sync") }
                     TextButton(onClick = { onEditAccount(card) }) { Text("Edit") }
                     TextButton(onClick = { onRemoveAccount(card.account) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
@@ -264,7 +272,7 @@ private fun SettingsContent(modifier: Modifier) {
         item { SettingRow("Appearance", "Follows your device theme") }
         item { SettingRow("Notifications", "Usage alerts will be configurable here") }
         item { SettingRow("Data & privacy", "Usage data stays on this device") }
-        item { SettingRow("Provider connections", "Connectors are not configured yet") }
+        item { SettingRow("Provider connections", "API-key verification for Claude, OpenAI, Codex API access and Gemini API; subscription quota access is not publicly exposed") }
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -289,6 +297,12 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(providerName(card.account.platform), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("${card.account.label} · ${card.account.plan ?: "Plan not set"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(connectionLabel(card.account.status), style = MaterialTheme.typography.labelSmall, color = if (card.account.status == ConnectionStatus.CONNECTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        card.account.lastSyncAtEpochMillis?.let { "Last checked ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Not checked yet",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     }
                 }
                 StateChip(card.quota.dataState)
@@ -311,6 +325,20 @@ private fun UsageCard(card: DashboardCardModel, now: Long, onAddUsage: (Dashboar
             )
             card.additionalQuotas.forEach { quota ->
                 QuotaWindowRow(quota, onEdit = { onAddUsage(quota) })
+            }
+            card.apiUsage?.let { usage ->
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("API tokens · provider reported", fontWeight = FontWeight.SemiBold)
+                        Text("${usage.totalTokens.formatted()} total · ${usage.requests.formatted()} requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Input ${usage.inputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Output ${usage.outputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (usage.cachedInputTokens > 0) Text("Cached input ${usage.cachedInputTokens.formatted()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Organization API usage, not subscription quota", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(percent?.let { "$it% used · ${card.quota.kind.label()}" } ?: "No usage entered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -389,15 +417,19 @@ private fun SettingRow(title: String, detail: String) {
 }
 
 @Composable
-private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: () -> Unit, onSave: (Platform, String, String?) -> Unit) {
+private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: () -> Unit, onSave: (Platform, String, String?, String?) -> Unit) {
     var platform by remember(existingAccount) { mutableStateOf(existingAccount?.platform ?: Platform.CHATGPT) }
     var label by remember(existingAccount) { mutableStateOf(existingAccount?.label ?: "Personal") }
     var plan by remember(existingAccount) { mutableStateOf(existingAccount?.plan.orEmpty()) }
+    var apiKey by remember(existingAccount) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existingAccount == null) "Add an account" else "Edit account") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Provider", style = MaterialTheme.typography.labelMedium)
                 Platform.entries.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,9 +439,20 @@ private fun AddAccountDialog(existingAccount: AccountEntity? = null, onDismiss: 
                 }
                 OutlinedTextField(label, { label = it }, label = { Text("Account label") }, singleLine = true)
                 OutlinedTextField(plan, { plan = it }, label = { Text("Plan (optional)") }, singleLine = true)
+                Text("Connect a real API account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Provider API key") },
+                    placeholder = { Text("Paste API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Text(apiKeyHelp(platform), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("The key is encrypted on this device and sent directly to the provider over HTTPS. QuotaMeter never asks for your provider password. API access is not the same as a consumer subscription login.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             }
         },
-        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
+        confirmButton = { TextButton(onClick = { if (label.isNotBlank()) onSave(platform, label.trim(), plan.trim().ifBlank { null }, apiKey.trim().ifBlank { null }) }) { Text(if (existingAccount == null) "Add account" else "Save changes") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
@@ -451,6 +494,19 @@ private fun ManualUsageDialog(account: AccountEntity, initialQuota: DashboardQuo
     )
 }
 
+private fun apiKeyHelp(platform: Platform) = when (platform) {
+    Platform.CLAUDE -> "Use an Anthropic Console API key. An organization Admin/Analytics key is required for daily token analytics; a standard API key verifies API access only."
+    Platform.CHATGPT -> "Use an OpenAI Platform API key. An organization Admin API key is required for organization usage analytics. This does not read ChatGPT Plus/Pro quota."
+    Platform.CODEX -> "Use an OpenAI Platform API key to verify API-key mode. This does not sign in to your Codex subscription or read its quota; API requests are billed separately."
+    Platform.ANTIGRAVITY -> "Use a Google AI Studio Gemini API key to verify Gemini API access. This is separate from Google Antigravity sign-in and plan quota."
+}
+private fun connectionLabel(status: ConnectionStatus) = when (status) {
+    ConnectionStatus.CONNECTED -> "API key verified"
+    ConnectionStatus.SYNCING -> "Connecting…"
+    ConnectionStatus.STALE -> "Not connected"
+    ConnectionStatus.ERROR -> "Connection error"
+    ConnectionStatus.NEEDS_REAUTH -> "Credential rejected · reconnect"
+}
 private fun providerName(platform: Platform) = when (platform) {
     Platform.CLAUDE -> "Claude"
     Platform.CHATGPT -> "ChatGPT"
@@ -465,6 +521,8 @@ private fun WindowKind.label() = when (this) {
     WindowKind.MODEL_WEEKLY -> "Model weekly"
     WindowKind.CREDITS -> "Credits"
 }
+private fun Long.formatted() = java.text.NumberFormat.getIntegerInstance().format(this)
+
 private fun countdown(seconds: Long): String {
     if (seconds <= 0) return "Reset due"
     val hours = TimeUnit.SECONDS.toHours(seconds)

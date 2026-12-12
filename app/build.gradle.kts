@@ -27,6 +27,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:security"))
     implementation(project(":feature:dashboard"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
