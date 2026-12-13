@@ -12,6 +12,14 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
+internal fun requireCompletePagination(nextPage: String?, maxPages: Int, pageCount: Int, source: String) {
+    require(maxPages > 0) { "Maximum page count must be positive." }
+    require(pageCount >= 0) { "Page count cannot be negative." }
+    if (nextPage != null) {
+        throw IOException("$source pagination exceeded $maxPages pages after $pageCount pages; results are incomplete.")
+    }
+}
+
 data class AccountConnectionResult(val usageRows: List<ApiUsageEntity>, val message: String, val usageAnalyticsAvailable: Boolean)
 class ProviderApiException(val statusCode: Int, message: String) : IllegalStateException("HTTP $statusCode: $message")
 
