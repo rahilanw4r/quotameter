@@ -105,7 +105,7 @@ class ApiUsageClient {
             page = json.optString("next_page").takeIf { json.optBoolean("has_more") && it.isNotBlank() && it != "null" }
             pageCount++
         } while (page != null && pageCount < MAX_PAGES)
-        if (page != null) throw IOException("OpenAI usage pagination exceeded $MAX_PAGES pages; results are incomplete.")
+        requireCompletePagination(page, MAX_PAGES, pageCount, "OpenAI usage")
 
         val costsByStart = fetchOpenAiCosts(key, start, end)
         val fetchedAt = System.currentTimeMillis()
@@ -140,7 +140,7 @@ class ApiUsageClient {
                 }
                 pageCount++
             } while (page != null && pageCount < MAX_PAGES)
-            if (page != null) throw IOException("OpenAI cost pagination exceeded $MAX_PAGES pages; results are incomplete.")
+            requireCompletePagination(page, MAX_PAGES, pageCount, "OpenAI cost")
         } catch (error: ProviderApiException) {
             if (error.statusCode !in setOf(400, 403, 404)) throw error
             return emptyMap()
@@ -188,7 +188,7 @@ class ApiUsageClient {
             page = json.optString("next_page").takeIf { json.optBoolean("has_more") && it.isNotBlank() && it != "null" }
             pageCount++
         } while (page != null && pageCount < MAX_PAGES)
-        if (page != null) throw IOException("Anthropic usage pagination exceeded $MAX_PAGES pages; results are incomplete.")
+        requireCompletePagination(page, MAX_PAGES, pageCount, "Anthropic usage")
         return output
     }
 
