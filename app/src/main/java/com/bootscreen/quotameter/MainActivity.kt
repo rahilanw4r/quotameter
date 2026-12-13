@@ -194,7 +194,14 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
     LaunchedEffect(Unit) {
         val savedAccounts = dao.observeAccounts().first()
         savedAccounts.forEach { account ->
-            val secret = withContext(Dispatchers.IO) { credentialStore.get(account.id) }
+            val secret = try {
+                withContext(Dispatchers.IO) { credentialStore.get(account.id) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                dao.upsertAccount(account.copy(status = ConnectionStatus.ERROR))
+                null
+            }
             if (!secret.isNullOrBlank()) syncAccount(account, secret)
         }
     }
@@ -252,7 +259,15 @@ private fun QuotaMeterApp(dao: QuotaMeterDao, credentialStore: EncryptedCredenti
         onSyncAccount = { accountId ->
             scope.launch {
                 val account = accountById[accountId]
-                val secret = withContext(Dispatchers.IO) { credentialStore.get(accountId) }
+                val secret = try {
+                    withContext(Dispatchers.IO) { credentialStore.get(accountId) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    account?.let { dao.upsertAccount(it.copy(status = ConnectionStatus.ERROR)) }
+                    Toast.makeText(context, "Could not read the saved API key. Reconnect it to continue.", Toast.LENGTH_LONG).show()
+                    null
+                }
                 if (account == null || secret.isNullOrBlank()) {
                     Toast.makeText(context, "Edit this account and add its provider API key first.", Toast.LENGTH_LONG).show()
                 } else {
