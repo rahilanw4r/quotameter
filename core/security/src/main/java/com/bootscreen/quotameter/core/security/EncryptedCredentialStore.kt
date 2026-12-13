@@ -10,6 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+class CredentialReadException(cause: Throwable) : IllegalStateException("Stored credential could not be decrypted.", cause)
+
 /**
  * Device-local credential storage. Values are encrypted with an AES-256 key held by Android Keystore.
  * This protects data at rest; it does not make an admin API key safe from a compromised/rooted device.
@@ -37,8 +39,8 @@ class EncryptedCredentialStore(context: Context) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_LENGTH_BITS, iv))
             cipher.doFinal(encrypted).toString(Charsets.UTF_8)
-        } catch (_: Exception) {
-            null
+        } catch (error: Exception) {
+            throw CredentialReadException(error)
         }
     }
 
