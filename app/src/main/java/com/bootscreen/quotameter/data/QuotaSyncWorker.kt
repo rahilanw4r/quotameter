@@ -60,7 +60,15 @@ class QuotaSyncWorker(
                 } else {
                     ConnectionStatus.ERROR
                 }
-                dao.upsertAccount(account.copy(status = status))
+                try {
+                    dao.upsertAccount(account.copy(status = status))
+                } catch (persistenceError: CancellationException) {
+                    throw persistenceError
+                } catch (_: Exception) {
+                    // A failed status write must not turn this worker into a permanent failure.
+                    // Retry the work so the account state can be persisted on a later attempt.
+                    retryRequired = true
+                }
             }
         }
         return if (retryRequired) Result.retry() else Result.success()
