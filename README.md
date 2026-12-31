@@ -91,3 +91,7 @@ GitHub Actions builds and uploads both the debug APK and unsigned release APK as
 ## Privacy
 
 API usage sync sends read-only requests directly to official Anthropic/OpenAI organization analytics endpoints when the user supplies an eligible Admin/Analytics key. Credentials and usage history remain on-device. Manual-only accounts make no provider requests. Do not add analytics or send account/usage data to a QuotaMeter-operated server.
+
+---
+
+<p align="center">Built by <a href="https://github.com/rahilanw4r">Rahil Anwar</a> · <a href="https://github.com/rahilanw4r?tab=repositories">More projects</a></p>
