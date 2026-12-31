@@ -1,7 +1,6 @@
 package com.bootscreen.quotameter.data
 
 import java.io.IOException
-import org.junit.Assert.assertDoesNotThrow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -9,9 +8,7 @@ import org.junit.Test
 class PaginationCompletenessTest {
     @Test
     fun completePaginationIsAccepted() {
-        assertDoesNotThrow {
-            requireCompletePagination(null, maxPages = 10, pageCount = 3, source = "OpenAI usage")
-        }
+        requireCompletePagination(null, maxPages = 10, pageCount = 3, source = "OpenAI usage")
     }
 
     @Test
