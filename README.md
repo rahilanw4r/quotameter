@@ -1,8 +1,24 @@
-# QuotaMeter
+<h1 align="center"><img src=".github/assets/header.svg" width="100%" alt="QuotaMeter: Keep an eye on your AI usage" /></h1>
 
 QuotaMeter is a native Android app for tracking AI subscription usage across Claude, ChatGPT, Codex and Google Antigravity.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · Hilt
+
+## Start here
+
+**Use it**
+
+There is no release yet, so build it from source.
+
+**Get the code**
+
+```bash
+git clone https://github.com/rahilanw4r/quotameter.git
+cd quotameter
+./gradlew assembleDebug   # on Windows: gradlew.bat assembleDebug
+```
+
+Needs Java 17 and the Android SDK.
 
 ## Product principles
 
@@ -92,6 +108,8 @@ GitHub Actions builds and uploads both the debug APK and unsigned release APK as
 
 API usage sync sends read-only requests directly to official Anthropic/OpenAI organization analytics endpoints when the user supplies an eligible Admin/Analytics key. Credentials and usage history remain on-device. Manual-only accounts make no provider requests. Do not add analytics or send account/usage data to a QuotaMeter-operated server.
 
----
+## License
 
-<p align="center">Built by <a href="https://github.com/rahilanw4r">Rahil Anwar</a> · <a href="https://github.com/rahilanw4r?tab=repositories">More projects</a></p>
+MIT. See [LICENSE](LICENSE).
+
+<p align="center"><img src=".github/assets/footer.svg" width="100%" alt="Made by Rahil Anwar" /></p>
